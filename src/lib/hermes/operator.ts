@@ -26,6 +26,9 @@ export type OperatorCommand =
   | { kind: 'cover'; until: string | null }
   | { kind: 'back' }
   | { kind: 'help' }
+  | { kind: 'cover_note'; text: string }
+  | { kind: 'style_count' }
+  | { kind: 'send'; text: string | null }
   | { kind: 'note_to_self'; text: string };
 
 const clean = (s: string) => s.trim().replace(/\s+/g, ' ');
@@ -60,6 +63,13 @@ export function parseOperatorCommand(raw: string): OperatorCommand {
     return { kind: 'snooze', minutes: Math.min(minutes, 90 * 24 * 60) };
   }
 
+  const send = text.match(/^send\b\s*:?\s*([\s\S]*)$/i);
+  if (send) return { kind: 'send', text: send[1].trim() ? send[1].trim() : null };
+
+  const coverNote = text.match(/^(cover notes?|for cover)\s*:\s*([\s\S]+)$/i);
+  if (coverNote) return { kind: 'cover_note', text: coverNote[2].trim() };
+  if (/^(style|how well do you know me)$/.test(lower)) return { kind: 'style_count' };
+
   const done = text.match(/^done\b[\s,:-]*(.*)$/i);
   if (done) return { kind: 'done', notes: done[1] ? done[1] : null };
 
@@ -71,9 +81,12 @@ export function parseOperatorCommand(raw: string): OperatorCommand {
 
 export const OPERATOR_HELP = [
   'next: your next call, with a brief',
+  'send / send: your words : send the drafted follow-up',
   'done (+ notes): finish it, notes are saved',
   'notes: … : save notes on the current contact',
   'snooze 2h / 3d / tomorrow, or skip',
   'how many: what is due',
   'cover me (till 4pm) / back',
+  'cover notes: … : facts for cover mode (free slots, prices you are happy to share)',
+  'send a WhatsApp chat export: I learn how you write',
 ].join('\n');

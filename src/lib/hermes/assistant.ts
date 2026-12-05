@@ -16,12 +16,14 @@ import { logCall } from './calls';
 import { loadContactBrief } from './brief';
 import { OPERATOR_HELP, parseOperatorCommand } from './operator';
 import { buildExtractionPrompt, parseExtraction, readBack, type ExtractedNotes } from './notes-extract';
+import { buildHandback, type CoverSettings } from './cover';
+import { sendFollowup } from './followup';
 import { TASK_SELECT, localToUtcIso, logActivity, rankOpenTasks, todayIn, type TaskRow } from './tasks';
 
-interface Settings {
+export interface Settings extends CoverSettings {
   operator_phone: string | null;
-  timezone: string;
   current_task_id: string | null;
+  cover_until: string | null;
 }
 
 export function samePhone(a: string | null | undefined, b: string | null | undefined): boolean {
@@ -32,17 +34,23 @@ export function samePhone(a: string | null | undefined, b: string | null | undef
 export async function loadSettings(db: SupabaseClient, accountId: string): Promise<Settings> {
   const { data } = await db
     .from('assistant_settings')
-    .select('operator_phone, timezone, current_task_id')
+    .select('operator_phone, operator_name, timezone, current_task_id, cover_until, cover_started_at, cover_max_replies, cover_notes, operator_conversation_id')
     .eq('account_id', accountId)
     .maybeSingle();
   return {
     operator_phone: data?.operator_phone ?? null,
+    operator_name: data?.operator_name ?? 'Imran',
     timezone: data?.timezone ?? 'Asia/Dubai',
     current_task_id: data?.current_task_id ?? null,
+    cover_until: data?.cover_until ?? null,
+    cover_started_at: data?.cover_started_at ?? null,
+    cover_max_replies: data?.cover_max_replies ?? 6,
+    cover_notes: data?.cover_notes ?? null,
+    operator_conversation_id: data?.operator_conversation_id ?? null,
   };
 }
 
-async function setState(db: SupabaseClient, accountId: string, patch: Record<string, unknown>) {
+export async function setState(db: SupabaseClient, accountId: string, patch: Record<string, unknown>) {
   await db.from('assistant_settings').upsert({ account_id: accountId, ...patch }, { onConflict: 'account_id' });
 }
 
@@ -76,7 +84,8 @@ async function presentNext(db: SupabaseClient, accountId: string, timezone: stri
   const brief = next.contact_id ? await loadContactBrief(db, accountId, next.contact_id) : null;
   const header = `${due.length} due. Now: ${next.title}${next.reason ? ` (${next.reason})` : ''}`;
   const phone = brief ? `\nNumber: ${brief.phone}` : '';
-  return brief ? `${header}\n${brief.text}${phone}` : header;
+  const draft = next.draft_message ? `\n\nDraft follow-up:\n${next.draft_message}\n\nReply "send", "send: your words", or "skip".` : '';
+  return (brief ? `${header}\n${brief.text}${phone}` : header) + draft;
 }
 
 async function extractNotes(db: SupabaseClient, accountId: string, notes: string, timezone: string): Promise<ExtractedNotes> {
@@ -127,6 +136,21 @@ async function saveNotes(
   return readBack(x, label);
 }
 
+/** Ends cover mode and returns the hand-back summary. */
+export async function endCover(db: SupabaseClient, accountId: string, s: Settings): Promise<string> {
+  const since = s.cover_started_at ?? new Date(Date.now() - 12 * 3600_000).toISOString();
+  const { data } = await db
+    .from('activity_log')
+    .select('action, record_id, payload')
+    .eq('account_id', accountId)
+    .in('action', ['cover.reply', 'cover.handoff', 'cover.followup'])
+    .gte('created_at', since)
+    .order('created_at', { ascending: true })
+    .limit(500);
+  await setState(db, accountId, { cover_until: null, cover_started_at: null });
+  return buildHandback((data ?? []) as Array<{ action: string; record_id: string | null; payload: Record<string, unknown> | null }>);
+}
+
 async function currentTask(db: SupabaseClient, accountId: string, id: string | null): Promise<TaskRow | null> {
   if (!id) return null;
   const { data } = await db.from('tasks').select(TASK_SELECT).eq('account_id', accountId).eq('id', id).maybeSingle();
@@ -141,6 +165,10 @@ export async function handleOperatorMessage(
   text: string,
 ): Promise<string> {
   const settings = await loadSettings(db, accountId);
+  if (settings.operator_conversation_id !== conversationId) {
+    await setState(db, accountId, { operator_conversation_id: conversationId });
+    settings.operator_conversation_id = conversationId;
+  }
   const cmd = parseOperatorCommand(text);
   const tz = settings.timezone;
   let out: string;
@@ -194,13 +222,41 @@ export async function handleOperatorMessage(
     }
     case 'cover': {
       const until = cmd.until ? localToUtcIso(todayIn(tz), cmd.until, tz) : new Date(Date.now() + 2 * 3600_000).toISOString();
-      await setState(db, accountId, { cover_until: until });
-      out = `Covering your WhatsApp until ${cmd.until ?? 'in 2 hours'}. I won't agree price, commission or exclusivity. Say "back" to stop.`;
+      const { count } = await db.from('style_examples').select('id', { count: 'exact', head: true }).eq('account_id', accountId);
+      await setState(db, accountId, { cover_until: until, cover_started_at: settings.cover_started_at ?? new Date().toISOString() });
+      out = `Covering your WhatsApp as you until ${cmd.until ?? 'in 2 hours'}. I won't agree price, commission or exclusivity, and I'll flag anything that needs you. Say "back" to stop.`;
+      if ((count ?? 0) < 50) out += `\nI've only learned from ${count ?? 0} of your past replies. Send me more chat exports so I sound more like you.`;
+      break;
+    }
+    case 'send': {
+      const task = await currentTask(db, accountId, settings.current_task_id);
+      if (!task) {
+        out = 'Nothing in focus. Say "next" to start.';
+        break;
+      }
+      const { data: tpl } = await db
+        .from('assistant_settings')
+        .select('followup_template_name, followup_template_language')
+        .eq('account_id', accountId)
+        .maybeSingle();
+      out = await sendFollowup(db, accountId, task, cmd.text, {
+        name: tpl?.followup_template_name ?? null,
+        language: tpl?.followup_template_language ?? 'en',
+      });
+      if (out === 'Sent.') out += `\n\n${await presentNext(db, accountId, tz)}`;
+      break;
+    }
+    case 'cover_note':
+      await setState(db, accountId, { cover_notes: cmd.text.slice(0, 2000) });
+      out = 'Got it. I will use that while covering.';
+      break;
+    case 'style_count': {
+      const { count } = await db.from('style_examples').select('id', { count: 'exact', head: true }).eq('account_id', accountId);
+      out = `I've learned from ${count ?? 0} of your past replies.${(count ?? 0) < 200 ? ' Send more chat exports (WhatsApp → chat → Export chat → Without media → share to this number) so I sound more like you.' : ''}`;
       break;
     }
     case 'back':
-      await setState(db, accountId, { cover_until: null });
-      out = 'Welcome back. Cover mode off.';
+      out = `Welcome back. Cover mode off.\n\n${await endCover(db, accountId, settings)}`;
       break;
     case 'note_to_self':
     default: {

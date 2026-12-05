@@ -111,6 +111,7 @@ BEGIN
     UNION ALL SELECT 1 FROM activity_log WHERE account_id = v_old_account_id
     UNION ALL SELECT 1 FROM assistant_settings WHERE account_id = v_old_account_id
     UNION ALL SELECT 1 FROM hermes_processed_events WHERE account_id = v_old_account_id
+    UNION ALL SELECT 1 FROM style_examples WHERE account_id = v_old_account_id
     LIMIT 1
   ) INTO v_has_data;
 

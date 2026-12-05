@@ -39,6 +39,18 @@ describe('parseOperatorCommand', () => {
     expect(parseOperatorCommand('notes: selling in 12 months at 3M')).toEqual({ kind: 'notes', notes: 'selling in 12 months at 3M' });
   });
 
+  it('cover notes and style', () => {
+    expect(parseOperatorCommand('cover notes: free after 4pm, St Regis 1 bed asking 170k')).toEqual({
+      kind: 'cover_note', text: 'free after 4pm, St Regis 1 bed asking 170k',
+    });
+    expect(parseOperatorCommand('style')).toEqual({ kind: 'style_count' });
+  });
+
+  it('send the draft, or my own words', () => {
+    expect(parseOperatorCommand('send')).toEqual({ kind: 'send', text: null });
+    expect(parseOperatorCommand('Send: Hi Dana, any news on 1601?')).toEqual({ kind: 'send', text: 'Hi Dana, any news on 1601?' });
+  });
+
   it('anything else is a note to self, never dropped', () => {
     expect(parseOperatorCommand('Remind me to chase the Form F for Thomas')).toEqual({
       kind: 'note_to_self',

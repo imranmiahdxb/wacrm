@@ -45,6 +45,7 @@ export interface TaskRow {
   priority: number;
   source: string;
   completed_at: string | null;
+  draft_message?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -188,7 +189,7 @@ export function buildContactBrief(input: ContactBriefInput): string {
 type Db = SupabaseClient;
 
 export const TASK_SELECT =
-  'id, account_id, contact_id, deal_id, unit_id, playbook, type, title, reason, due_at, status, priority, source, completed_at, created_at, updated_at';
+  'id, account_id, contact_id, deal_id, unit_id, playbook, type, title, reason, due_at, status, priority, source, completed_at, draft_message, created_at, updated_at';
 
 export async function logActivity(
   db: Db,

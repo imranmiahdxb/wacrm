@@ -65,7 +65,11 @@ Imran messages the business number from his own phone and the assistant replies 
 | `notes: <notes>` | Saves notes on the contact in focus (key points only) and books the callback |
 | `snooze 2h` / `snooze 3d` / `snooze tomorrow` / `skip` | Moves the task in focus, then shows the next one |
 | `how many` | Due now / open in total |
-| `cover me` / `cover me till 4pm` / `back` | Turns cover mode on or off (the client-facing cover replies are the next build step) |
+| `cover me` / `cover me till 4pm` / `back` | Cover mode on/off; `back` sends the hand-back summary |
+| `cover notes: …` | Facts cover mode may use (free slots, prices you're happy to share) |
+| `send` / `send: <your words>` | Sends the drafted follow-up on the task in focus |
+| `style` | How many of your past replies the assistant has learned from |
+| *(a WhatsApp chat export, sent as a file)* | Learns how you write from it |
 | anything else | Saved as a to-do for today, never dropped |
 
 Setup:
@@ -75,3 +79,31 @@ Setup:
 4. Register the webhook: `POST /api/v1/webhooks` with `{"url":"https://<your-crm>/api/hermes/webhook","events":["message.received"]}` and put the returned secret in the env var `HERMES_WEBHOOK_SECRET`.
 
 Voice notes from the operator aren't transcribed yet; the assistant asks for text (keyboard dictation works).
+
+## Cover mode
+
+While cover mode is on, every text from a client on the business number is answered **as Imran**: first person, his tone, using his own past replies as examples (`style_examples`, migration `103_hermes_style.sql`). On each message it also judges urgency (hot / warm / nurture / cold), picks up timelines (move-in, tenancy end, "after handover", "call me Tuesday"), updates the contact's temperature and keeps one dated follow-up task per contact. Hot leads trigger an alert to Imran.
+
+It hands back (with a natural holding reply in Imran's voice) anything about price, rent, commission, exclusivity or offers, complaints, legal or payment issues, anything urgent or personal, and anything it isn't sure about; each becomes a priority-1 task. If someone asks outright whether they're talking to a person or a bot, it answers honestly and hands back. Replies per conversation are capped (`cover_max_replies`, default 6). Contacts marked `do_not_contact` or `contact_type = 'other'` are never answered.
+
+When cover ends ("back", or the end time passes), Imran gets one summary: chats that need him first, then the ones handled, each with temperature, timeline and follow-up date.
+
+**Turn off wacrm's own AI auto-reply** (Settings → AI) when using cover mode, or clients get two answers.
+
+## Learning Imran's style
+
+Imran exports a chat on his phone (open chat → name → Export chat → Without media) and shares it to the business number. iPhone `.zip` and Android `.txt` exports both work. Each of his turns is paired with what the other person said before it; phone numbers, emails, Emirates IDs and link paths are removed before storing. Re-sending the same chat replaces it. His name in the export must contain `assistant_settings.operator_name` (default "Imran").
+
+## Follow-up engine
+
+`GET /api/hermes/cron` with header `x-cron-secret: <HERMES_CRON_SECRET>` (16+ characters), once a day around 08:30 Dubai. For every conversation where Imran spoke last and the client has been silent longer than their temperature allows (hot 2 days, warm 7, nurture 30), and who has no open task, it creates a chase task with a follow-up drafted in Imran's style (max 30 a day). Imran gets a morning nudge and works through them with `next` → `send` / `send: …` / `skip`.
+
+WhatsApp only allows free text within 24 hours of the client's last message. Outside that window `send` uses the approved template named in `assistant_settings.followup_template_name` with `{{1}}` = first name and `{{2}}` = the follow-up line (for example "Hi {{1}}, {{2}}" with some fixed wording around it, as Meta requires). Without a template, Imran is told to send it himself.
+
+## Environment variables
+
+| Variable | Used by |
+|---|---|
+| `HERMES_WEBHOOK_SECRET` | `/api/hermes/webhook` (signing secret of the self-registered webhook) |
+| `HERMES_CRON_SECRET` | `/api/hermes/cron` |
+

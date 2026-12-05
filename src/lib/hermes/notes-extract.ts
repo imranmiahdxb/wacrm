@@ -34,7 +34,7 @@ export function buildExtractionPrompt(today: string): string {
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const KEYS = ['motivation', 'budget_or_price', 'timeline', 'objections', 'promises_made', 'next_step'] as const;
 
-function validCallback(raw: unknown): CallbackIntent | null {
+export function validCallback(raw: unknown): CallbackIntent | null {
   if (!raw || typeof raw !== 'object') return null;
   const c = raw as Record<string, unknown>;
   const d = (k: string) => typeof c[k] === 'string' && ISO_DATE.test(c[k] as string);

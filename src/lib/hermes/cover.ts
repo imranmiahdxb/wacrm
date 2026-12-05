@@ -1,0 +1,318 @@
+// ============================================================
+// Cover mode: while Imran is busy, the AI answers his business
+// WhatsApp AS HIM: first person, his tone, his openers, learned from
+// his own past chats (style_examples).
+//
+// It keeps things moving (answers facts it has, qualifies, books
+// next steps) and hands back anything that needs Imran himself:
+// price, commission, exclusivity, offers, complaints, anything it
+// isn't sure of. Holding replies sound like Imran ("let me check and
+// come back to you shortly"). If someone asks outright whether
+// they're talking to a person or a bot, it answers honestly.
+// ============================================================
+
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { sendMessageToConversation } from '@/lib/whatsapp/send-message';
+import { loadAiConfig } from '@/lib/ai/config';
+import { generateReply } from '@/lib/ai/generate';
+import { buildConversationContext } from '@/lib/ai/context';
+import { loadContactBrief } from './brief';
+import { pickExamples } from './style';
+import { validCallback } from './notes-extract';
+import { computeCallback, type CallbackIntent, type Temperature } from './callbacks';
+import { loadCallbackRules, localToUtcIso, logActivity, todayIn } from './tasks';
+
+export interface CoverDecision {
+  reply: string | null;
+  handoff: boolean;
+  handoff_reason: string | null;
+  urgent: boolean;
+  /** How ready they are, judged from this chat. */
+  temperature: Temperature | null;
+  /** When to follow up, from what they said about timing. */
+  callback: CallbackIntent | null;
+  /** One line on their timeline, for Imran ("moving in by 1 Feb", "selling after handover Q4"). */
+  timeline_note: string | null;
+}
+
+export interface CoverPromptInput {
+  operatorName: string;
+  today: string;
+  brief: string | null;
+  coverNotes: string | null;
+  examples: Array<{ context: string | null; reply: string }>;
+}
+
+export function buildCoverPrompt(x: CoverPromptInput): string {
+  const examples = x.examples
+    .map((e, i) => `Example ${i + 1}\n${e.context ? `Them: ${e.context}\n` : ''}${x.operatorName}: ${e.reply}`)
+    .join('\n\n');
+  return [
+    `You are writing WhatsApp replies as ${x.operatorName}, a Dubai real-estate broker (leasing first, some sales), while he is busy. Write in the first person, as ${x.operatorName}. Today is ${x.today} (Asia/Dubai).`,
+    '',
+    'HOW HE WRITES (copy this, and the examples below):',
+    '- Short messages, warm and polite ("hope you\'re well", "please", "thanks"), light emoji (🙏🏼 🙌 👍), never long paragraphs.',
+    '- One question at a time. Goes straight to facts: availability, furnished or not, price ("what\'s your 1 cheque price please?"), access for viewings, title deed and Emirates ID early.',
+    '- Leads with demand and proof, only when the facts below support it. Uses real market feedback, not flattery. Confident and specific.',
+    '',
+    'HARD RULES:',
+    '- Never agree or negotiate price, rent, commission, exclusivity or an offer, and never accept or reject one. Say you\'ll check and come back shortly, and hand off.',
+    '- Never invent facts, clients, viewings, prices or availability. Use only what is in the facts below or the chat. If you don\'t know, say you\'ll confirm shortly and hand off.',
+    '- Never share another client\'s or owner\'s details.',
+    '- Never send contracts, bank details or personal ID numbers.',
+    '- If they ask whether they are talking to a real person, a bot, AI or an assistant, answer honestly: you\'re helping ' + `${x.operatorName} with his messages right now and he will follow up personally. Then hand off.`,
+    '- Hand off (and send only a short natural holding reply) for: price/commission/offers, complaints or anger, legal or payment issues, anything urgent, anything personal, or anything you are not sure about.',
+    '- If no reply is needed (e.g. "ok", "thanks", an emoji), set reply to null.',
+    '',
+    'TIMELINES AND URGENCY (always assess, even when you hand off):',
+    '- Listen for dates and timing: move-in or move-out dates, tenancy end, notice given, handover, "after Ramadan", "next month", decision deadlines, other agents involved, viewings elsewhere.',
+    '- If timing is missing and it matters, ask for it naturally in one short question (e.g. "When are you looking to move in?", "When does the current tenant leave?").',
+    '- temperature: "hot" = ready within ~2 weeks, wants to view or has a date/budget; "warm" = 2 weeks to 3 months; "nurture" = 3+ months or "later"; "cold" = not interested. null if you can\'t tell.',
+    '- callback: when Imran should follow up, using one of: {"kind":"tenant_leaving","leaveDate":"YYYY-MM-DD"} | {"kind":"renewed","tenancyEndDate"?:"YYYY-MM-DD"} | {"kind":"selling_later","saleDate":"YYYY-MM-DD"} | {"kind":"call_on","date":"YYYY-MM-DD","time"?:"HH:mm"} | {"kind":"tenancy_end","tenancyEndDate":"YYYY-MM-DD"} | {"kind":"no_clear_answer","temperature":"hot"|"warm"|"nurture"|"cold"}. Resolve relative dates against today. null if nothing to schedule.',
+    '- timeline_note: one short line Imran can read at a glance, or null.',
+    '- Set urgent true for: a hot lead ready to view or sign now, someone about to go with another agent, or anything time-critical today.',
+    '',
+    'FACTS ABOUT THIS CONTACT:',
+    x.brief ?? 'No record yet: treat them as a new enquiry and qualify gently.',
+    x.coverNotes ? `\nCURRENT NOTES FROM ${x.operatorName.toUpperCase()}:\n${x.coverNotes}` : '',
+    '',
+    `HOW ${x.operatorName.toUpperCase()} REPLIED IN PAST CHATS:`,
+    examples || '(no examples yet)',
+    '',
+    'Return ONLY JSON: {"reply": string | null, "handoff": boolean, "handoff_reason": string | null, "urgent": boolean, "temperature": "hot"|"warm"|"nurture"|"cold"|null, "callback": object | null, "timeline_note": string | null}',
+  ].join('\n');
+}
+
+const UNREADABLE: CoverDecision = {
+  reply: null, handoff: true, handoff_reason: 'AI output unreadable', urgent: false,
+  temperature: null, callback: null, timeline_note: null,
+};
+
+/**
+ * Keeps exactly one open follow-up per contact: moves the existing
+ * assistant callback to the new date, or creates one.
+ */
+export async function scheduleFollowUp(
+  db: SupabaseClient,
+  accountId: string,
+  contactId: string,
+  contactLabel: string,
+  intent: CallbackIntent,
+  timelineNote: string | null,
+): Promise<string> {
+  const { rules, timezone } = await loadCallbackRules(db, accountId);
+  const cb = computeCallback(intent, todayIn(timezone), rules);
+  const dueAt = localToUtcIso(cb.date, cb.time, timezone);
+  const reason = timelineNote ? `${timelineNote}. ${cb.reason}` : cb.reason;
+  const { data: existing } = await db
+    .from('tasks')
+    .select('id')
+    .eq('account_id', accountId)
+    .eq('contact_id', contactId)
+    .eq('status', 'open')
+    .eq('type', 'callback')
+    .eq('source', 'assistant')
+    .order('due_at', { ascending: true })
+    .limit(1)
+    .maybeSingle();
+  if (existing) {
+    await db.from('tasks').update({ due_at: dueAt, reason, priority: cb.overdue ? 1 : 2 }).eq('account_id', accountId).eq('id', existing.id);
+  } else {
+    await db.from('tasks').insert({
+      account_id: accountId, contact_id: contactId, type: 'callback', source: 'assistant',
+      title: `Follow up with ${contactLabel}`, reason, due_at: dueAt, priority: cb.overdue ? 1 : 2,
+    });
+  }
+  return cb.date;
+}
+
+export function parseCoverDecision(text: string): CoverDecision {
+  const start = text.indexOf('{');
+  const end = text.lastIndexOf('}');
+  if (start === -1 || end <= start) {
+    // Unparseable output is never sent: hand it to Imran.
+    return UNREADABLE;
+  }
+  try {
+    const o = JSON.parse(text.slice(start, end + 1)) as Record<string, unknown>;
+    const reply = typeof o.reply === 'string' && o.reply.trim() ? o.reply.trim().slice(0, 1500) : null;
+    return {
+      reply,
+      handoff: o.handoff === true,
+      handoff_reason: typeof o.handoff_reason === 'string' ? o.handoff_reason.slice(0, 300) : null,
+      urgent: o.urgent === true,
+      temperature: ['hot', 'warm', 'nurture', 'cold'].includes(o.temperature as string) ? (o.temperature as Temperature) : null,
+      callback: validCallback(o.callback),
+      timeline_note: typeof o.timeline_note === 'string' && o.timeline_note.trim() ? o.timeline_note.trim().slice(0, 200) : null,
+    };
+  } catch {
+    return UNREADABLE;
+  }
+}
+
+/** Is cover mode on right now? */
+export function coverActive(coverUntil: string | null, now = new Date()): boolean {
+  return Boolean(coverUntil && Date.parse(coverUntil) > now.getTime());
+}
+
+export interface CoverSettings {
+  operator_name: string;
+  timezone: string;
+  cover_started_at: string | null;
+  cover_max_replies: number;
+  cover_notes: string | null;
+  operator_conversation_id: string | null;
+}
+
+async function notifyOperator(db: SupabaseClient, accountId: string, s: CoverSettings, text: string) {
+  if (!s.operator_conversation_id) return;
+  try {
+    await sendMessageToConversation(db, accountId, { conversationId: s.operator_conversation_id, messageType: 'text', contentText: text });
+  } catch (err) {
+    console.error('[hermes/cover] operator alert failed:', (err as Error).message);
+  }
+}
+
+/** Handles one inbound client message while cover mode is on. */
+export async function handleCoverMessage(
+  db: SupabaseClient,
+  accountId: string,
+  s: CoverSettings,
+  conversationId: string,
+  contactId: string,
+  incomingText: string,
+): Promise<void> {
+  const { data: contact } = await db
+    .from('contacts')
+    .select('name, phone, contact_type, do_not_contact')
+    .eq('account_id', accountId)
+    .eq('id', contactId)
+    .maybeSingle();
+  if (!contact || contact.do_not_contact || contact.contact_type === 'other') return;
+
+  // Cap replies per conversation in this cover window.
+  const since = s.cover_started_at ?? new Date(Date.now() - 12 * 3600_000).toISOString();
+  const { count } = await db
+    .from('activity_log')
+    .select('id', { count: 'exact', head: true })
+    .eq('account_id', accountId)
+    .eq('action', 'cover.reply')
+    .eq('record_id', conversationId)
+    .gte('created_at', since);
+  if ((count ?? 0) >= s.cover_max_replies) {
+    await logActivity(db, accountId, {
+      actor: 'assistant', action: 'cover.handoff', record_type: 'conversation', record_id: conversationId,
+      payload: { contact: contact.name ?? contact.phone, reason: 'Reply limit reached', last_message: incomingText.slice(0, 200) },
+    });
+    return;
+  }
+
+  const config = await loadAiConfig(db, accountId, { requireActive: false });
+  if (!config) {
+    await logActivity(db, accountId, {
+      actor: 'assistant', action: 'cover.handoff', record_type: 'conversation', record_id: conversationId,
+      payload: { contact: contact.name ?? contact.phone, reason: 'No AI provider configured', last_message: incomingText.slice(0, 200) },
+    });
+    return;
+  }
+
+  const [brief, history, examplesRes] = await Promise.all([
+    loadContactBrief(db, accountId, contactId),
+    buildConversationContext(db, conversationId, 20),
+    db.from('style_examples').select('context, reply, is_opener').eq('account_id', accountId).limit(2000),
+  ]);
+  const examples = pickExamples(
+    (examplesRes.data ?? []) as Array<{ context: string | null; reply: string; is_opener: boolean }>,
+    incomingText,
+    14,
+  );
+
+  const result = await generateReply({
+    config,
+    systemPrompt: buildCoverPrompt({
+      operatorName: s.operator_name,
+      today: todayIn(s.timezone),
+      brief: brief?.text ?? null,
+      coverNotes: s.cover_notes,
+      examples,
+    }),
+    messages: history.length ? history : [{ role: 'user', content: incomingText }],
+  });
+  const decision = parseCoverDecision(result.text);
+
+  if (decision.reply) {
+    await sendMessageToConversation(db, accountId, { conversationId, messageType: 'text', contentText: decision.reply });
+    await logActivity(db, accountId, {
+      actor: 'assistant', action: 'cover.reply', record_type: 'conversation', record_id: conversationId,
+      payload: { contact: contact.name ?? contact.phone, said: incomingText.slice(0, 200), replied: decision.reply.slice(0, 300) },
+    });
+  }
+  const label = contact.name ?? contact.phone;
+  if (decision.temperature) {
+    await db.from('contacts').update({ temperature: decision.temperature }).eq('account_id', accountId).eq('id', contactId);
+  }
+  const intent = decision.callback ?? (decision.temperature ? { kind: 'no_clear_answer' as const, temperature: decision.temperature } : null);
+  if (intent) {
+    try {
+      const date = await scheduleFollowUp(db, accountId, contactId, label, intent, decision.timeline_note);
+      await logActivity(db, accountId, {
+        actor: 'assistant', action: 'cover.followup', record_type: 'conversation', record_id: conversationId,
+        payload: { contact: label, date, temperature: decision.temperature, timeline: decision.timeline_note },
+      });
+    } catch (err) {
+      console.error('[hermes/cover] follow-up scheduling failed:', (err as Error).message);
+    }
+  }
+  if (decision.urgent && !decision.handoff) {
+    await notifyOperator(db, accountId, s, `Hot: ${label}. ${decision.timeline_note ?? ''}\n"${incomingText.slice(0, 200)}"`);
+  }
+
+  if (decision.handoff) {
+    await logActivity(db, accountId, {
+      actor: 'assistant', action: 'cover.handoff', record_type: 'conversation', record_id: conversationId,
+      payload: { contact: contact.name ?? contact.phone, reason: decision.handoff_reason, last_message: incomingText.slice(0, 200) },
+    });
+    await db.from('tasks').insert({
+      account_id: accountId, contact_id: contactId, type: 'approval', priority: 1, source: 'assistant',
+      title: `Reply to ${contact.name ?? contact.phone}: ${decision.handoff_reason ?? 'needs you'}`,
+      reason: `They said: ${incomingText.slice(0, 200)}`,
+      due_at: new Date().toISOString(),
+    });
+    if (decision.urgent) {
+      await notifyOperator(db, accountId, s, `Urgent: ${contact.name ?? contact.phone} needs you. ${decision.handoff_reason ?? ''}\n"${incomingText.slice(0, 200)}"`);
+    }
+  }
+}
+
+/** Builds the hand-back summary from the cover window's activity. */
+export function buildHandback(
+  rows: Array<{ action: string; record_id: string | null; payload: Record<string, unknown> | null }>,
+): string {
+  if (rows.length === 0) return 'While you were away: no business messages came in.';
+  const byConv = new Map<string, { contact: string; replies: number; handoffs: string[]; timeline: string | null }>();
+  for (const r of rows) {
+    const key = r.record_id ?? 'unknown';
+    const entry = byConv.get(key) ?? { contact: String(r.payload?.contact ?? 'Unknown'), replies: 0, handoffs: [], timeline: null };
+    if (r.action === 'cover.reply') entry.replies++;
+    if (r.action === 'cover.handoff') entry.handoffs.push(String(r.payload?.reason ?? 'needs you'));
+    if (r.action === 'cover.followup') {
+      const bits = [r.payload?.temperature, r.payload?.timeline, r.payload?.date ? `follow-up ${r.payload.date}` : null].filter(Boolean);
+      if (bits.length) entry.timeline = bits.join(', ');
+    }
+    byConv.set(key, entry);
+  }
+  const needYou = [...byConv.values()].filter((c) => c.handoffs.length);
+  const handled = [...byConv.values()].filter((c) => !c.handoffs.length);
+  const lines = [`While you were away: ${byConv.size} chats, ${handled.length} handled.`];
+  if (needYou.length) {
+    lines.push('Need you:');
+    needYou.forEach((c, i) =>
+      lines.push(`${i + 1}. ${c.contact}: ${c.handoffs[c.handoffs.length - 1]}${c.timeline ? ` (${c.timeline})` : ''}`),
+    );
+  }
+  if (handled.length) {
+    lines.push('Handled:');
+    handled.forEach((c) => lines.push(`- ${c.contact}${c.timeline ? ` (${c.timeline})` : ''}`));
+  }
+  return lines.join('\n');
+}
