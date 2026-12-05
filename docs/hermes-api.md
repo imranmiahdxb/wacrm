@@ -53,3 +53,25 @@ Environment:
 Connector URL: `https://<host>/mcp/<MCP_URL_SECRET>`. Treat it like a password: anyone with the URL can use the tools. Rotate the secret if it leaks. Health check: `GET /health`.
 
 Hermes tools: `get_next_action`, `get_contact_brief`, `list_tasks` (always on); `log_call_notes`, `create_task`, `update_task` (writes).
+
+## WhatsApp assistant (operator channel)
+
+Imran messages the business number from his own phone and the assistant replies with one action at a time.
+
+| Imran types | Assistant does |
+|---|---|
+| `next` | Shows the next due task with a short brief and the number to call, and makes it the task in focus |
+| `done` or `done - <notes>` | Completes the task in focus; with notes, extracts key points and books the callback, then shows the next one |
+| `notes: <notes>` | Saves notes on the contact in focus (key points only) and books the callback |
+| `snooze 2h` / `snooze 3d` / `snooze tomorrow` / `skip` | Moves the task in focus, then shows the next one |
+| `how many` | Due now / open in total |
+| `cover me` / `cover me till 4pm` / `back` | Turns cover mode on or off (the client-facing cover replies are the next build step) |
+| anything else | Saved as a to-do for today, never dropped |
+
+Setup:
+1. Apply migration `102_hermes_assistant_state.sql`.
+2. Insert the operator: `insert into assistant_settings (account_id, operator_phone) values ('<account id>', '+9715XXXXXXXX');`
+3. Configure the AI provider in Settings → AI (used to extract key points from notes; without it, notes are saved as plain text).
+4. Register the webhook: `POST /api/v1/webhooks` with `{"url":"https://<your-crm>/api/hermes/webhook","events":["message.received"]}` and put the returned secret in the env var `HERMES_WEBHOOK_SECRET`.
+
+Voice notes from the operator aren't transcribed yet; the assistant asks for text (keyboard dictation works).
