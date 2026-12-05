@@ -51,6 +51,10 @@ describe('parseOperatorCommand', () => {
     expect(parseOperatorCommand('Send: Hi Dana, any news on 1601?')).toEqual({ kind: 'send', text: 'Hi Dana, any news on 1601?' });
   });
 
+  it('requirements for the contact in focus', () => {
+    expect(parseOperatorCommand('req: 2BR Burj Crown up to 1.85M')).toEqual({ kind: 'requirement', text: '2BR Burj Crown up to 1.85M' });
+  });
+
   it('anything else is a note to self, never dropped', () => {
     expect(parseOperatorCommand('Remind me to chase the Form F for Thomas')).toEqual({
       kind: 'note_to_self',

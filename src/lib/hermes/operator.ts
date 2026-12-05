@@ -29,6 +29,7 @@ export type OperatorCommand =
   | { kind: 'cover_note'; text: string }
   | { kind: 'style_count' }
   | { kind: 'send'; text: string | null }
+  | { kind: 'requirement'; text: string }
   | { kind: 'note_to_self'; text: string };
 
 const clean = (s: string) => s.trim().replace(/\s+/g, ' ');
@@ -66,6 +67,9 @@ export function parseOperatorCommand(raw: string): OperatorCommand {
   const send = text.match(/^send\b\s*:?\s*([\s\S]*)$/i);
   if (send) return { kind: 'send', text: send[1].trim() ? send[1].trim() : null };
 
+  const req = text.match(/^(req|looking|wants|requirement)\s*:\s*([\s\S]+)$/i);
+  if (req) return { kind: 'requirement', text: req[2].trim() };
+
   const coverNote = text.match(/^(cover notes?|for cover)\s*:\s*([\s\S]+)$/i);
   if (coverNote) return { kind: 'cover_note', text: coverNote[2].trim() };
   if (/^(style|how well do you know me)$/.test(lower)) return { kind: 'style_count' };
@@ -86,6 +90,7 @@ export const OPERATOR_HELP = [
   'notes: … : save notes on the current contact',
   'snooze 2h / 3d / tomorrow, or skip',
   'how many: what is due',
+  'req: 2BR Burj Crown up to 1.85M : what the contact in focus wants (matched against group deals)',
   'cover me (till 4pm) / back',
   'cover notes: … : facts for cover mode (free slots, prices you are happy to share)',
   'send a WhatsApp chat export: I learn how you write',

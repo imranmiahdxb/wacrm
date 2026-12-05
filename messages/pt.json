@@ -42,7 +42,8 @@
     "menuProfile": "Perfil",
     "menuSettings": "Configurações",
     "menuSignOut": "Sair",
-    "owners": "Proprietários"
+    "owners": "Proprietários",
+    "market": "Mercado"
   },
   "Header": {
     "dashboard": "Painel",
@@ -60,7 +61,8 @@
     "menuProfile": "Perfil",
     "menuSettings": "Configurações",
     "menuSignOut": "Sair",
-    "owners": "Proprietários"
+    "owners": "Proprietários",
+    "market": "Mercado"
   },
   "ModeToggle": {
     "switchMode": "Mudar para o modo {mode}"
@@ -3014,5 +3016,23 @@
     "pageOf": "Página {page} de {pages}",
     "previous": "Página anterior",
     "next": "Próxima página"
+  },
+  "Market": {
+    "title": "Mercado",
+    "subtitle": "Negócios e pedidos dos grupos de corretores que você monitora, cruzados com seus proprietários, unidades e clientes.",
+    "onlyMatches": "Só correspondências",
+    "empty": "Nada ainda. Quando o leitor de grupos estiver ativo, as publicações dos seus grupos aparecem aqui.",
+    "unknownGroup": "Grupo",
+    "matches": "Correspondências:",
+    "original": "Publicação original",
+    "messageSender": "Enviar mensagem a {name}",
+    "kind": {
+      "all": "Tudo",
+      "distress_sale": "Urgente",
+      "sale_listing": "À venda",
+      "rent_listing": "Para alugar",
+      "buyer_requirement": "Compradores",
+      "tenant_requirement": "Inquilinos"
+    }
   }
 }

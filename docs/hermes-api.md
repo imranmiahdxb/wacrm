@@ -107,3 +107,23 @@ WhatsApp only allows free text within 24 hours of the client's last message. Out
 | `HERMES_WEBHOOK_SECRET` | `/api/hermes/webhook` (signing secret of the self-registered webhook) |
 | `HERMES_CRON_SECRET` | `/api/hermes/cron` |
 
+
+## Owners
+
+**Owners** (sidebar) lists every unit with its owner(s), all their numbers (call and WhatsApp links), tenancy end with days left, status and rent. Search by building, unit, owner or number; filter tenancies ending in 30/60/90/120 days.
+
+Import an owner spreadsheet saved as CSV (`POST /api/hermes/owners/import?source=<file name>`, signed-in agents). Needs Building/Project and Unit columns plus at least one phone column; owner name, extra phones, email, beds, size, expiry, rent, status and notes are read when present. Dubai number formats are normalised (050…, 5…, 00971…, +971…), several numbers per owner are kept (`contacts.alt_phones`), contacts are de-duplicated by phone and units by building + unit. Every tenancy ending in the next 150 days gets an owner call task.
+
+## Market feed (broker WhatsApp groups)
+
+`group-listener/` is a separate read-only service that links to Imran's WhatsApp and forwards posts from chosen groups to `POST /api/hermes/groups/ingest` (signed with `HERMES_GROUPS_SECRET`). See `group-listener/README.md`. **It uses an unofficial WhatsApp client, against WhatsApp's terms; the account owner accepted the risk to the linked number.**
+
+Each post is classified by the account's AI model (distress sale, sale or rent listing, buyer or tenant requirement), with building, community, beds, price/rent, cheques, move-by date and the distress wording it used. Then:
+
+- Listings and distress sales are matched against Imran's active client requirements (budget +5%).
+- Buyer and tenant requirements are matched against his units: vacant, listed, tenancy ending near the move date, or an owner flagged as wanting to sell. They are also kept as requirements so later listings can be matched to them (co-broke).
+- Distress deals and any matches trigger a WhatsApp alert to Imran; everything is listed on the **Market** page.
+
+Imran adds what a client wants from WhatsApp with `req: 2BR Burj Crown up to 1.85M` while that client is in focus.
+
+"Distress" means the post itself says so (urgent, below OP, price drop, a stated discount). Prices are not yet checked against DXB Interact comparables.

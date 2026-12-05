@@ -42,7 +42,8 @@
     "menuProfile": "Profile",
     "menuSettings": "Settings",
     "menuSignOut": "Sign out",
-    "owners": "Owners"
+    "owners": "Owners",
+    "market": "Market"
   },
   "Header": {
     "dashboard": "Dashboard",
@@ -60,7 +61,8 @@
     "menuProfile": "Profile",
     "menuSettings": "Settings",
     "menuSignOut": "Sign out",
-    "owners": "Owners"
+    "owners": "Owners",
+    "market": "Market"
   },
   "ModeToggle": {
     "switchMode": "Switch to {mode} mode"
@@ -3014,5 +3016,23 @@
     "pageOf": "Page {page} of {pages}",
     "previous": "Previous page",
     "next": "Next page"
+  },
+  "Market": {
+    "title": "Market",
+    "subtitle": "Deals and requirements from the broker groups you monitor, matched against your owners, units and clients.",
+    "onlyMatches": "Only matches",
+    "empty": "Nothing yet. Once the group listener is running, posts from your chosen groups appear here.",
+    "unknownGroup": "Group",
+    "matches": "Matches:",
+    "original": "Original post",
+    "messageSender": "Message {name}",
+    "kind": {
+      "all": "All",
+      "distress_sale": "Distress",
+      "sale_listing": "For sale",
+      "rent_listing": "For rent",
+      "buyer_requirement": "Buyers",
+      "tenant_requirement": "Tenants"
+    }
   }
 }

@@ -18,6 +18,7 @@ import { OPERATOR_HELP, parseOperatorCommand } from './operator';
 import { buildExtractionPrompt, parseExtraction, readBack, type ExtractedNotes } from './notes-extract';
 import { buildHandback, type CoverSettings } from './cover';
 import { sendFollowup } from './followup';
+import { buildMarketPrompt, parseMarketExtraction } from './market';
 import { TASK_SELECT, localToUtcIso, logActivity, rankOpenTasks, todayIn, type TaskRow } from './tasks';
 
 export interface Settings extends CoverSettings {
@@ -244,6 +245,39 @@ export async function handleOperatorMessage(
         language: tpl?.followup_template_language ?? 'en',
       });
       if (out === 'Sent.') out += `\n\n${await presentNext(db, accountId, tz)}`;
+      break;
+    }
+    case 'requirement': {
+      const task = await currentTask(db, accountId, settings.current_task_id);
+      if (!task?.contact_id) {
+        out = 'Say "next" to bring the client into focus first, then send "req: …".';
+        break;
+      }
+      const config = await loadAiConfig(db, accountId, { requireActive: false });
+      if (!config) {
+        out = 'Set up the AI provider in Settings first, so I can read requirements.';
+        break;
+      }
+      const r = await generateReply({
+        config,
+        systemPrompt: buildMarketPrompt(todayIn(tz)),
+        messages: [{ role: 'user', content: `Client requirement: ${cmd.text}` }],
+      });
+      const post = parseMarketExtraction(r.text);
+      const isRent = post.kind === 'tenant_requirement' || post.kind === 'rent_listing' || (post.annual_rent !== null && post.price === null);
+      await db.from('requirements').insert({
+        account_id: accountId,
+        contact_id: task.contact_id,
+        kind: isRent ? 'rent' : 'buy',
+        buildings: post.buildings,
+        communities: post.communities,
+        beds_min: post.beds_min,
+        beds_max: post.beds_max,
+        budget_max: isRent ? post.annual_rent : post.price,
+        move_by: post.move_by,
+        notes: cmd.text.slice(0, 500),
+      });
+      out = `Saved: ${isRent ? 'renting' : 'buying'}, ${post.summary || cmd.text}. I'll flag matching deals from your groups.`;
       break;
     }
     case 'cover_note':

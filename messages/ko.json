@@ -42,7 +42,8 @@
     "menuProfile": "프로필",
     "menuSettings": "설정",
     "menuSignOut": "로그아웃",
-    "owners": "소유주"
+    "owners": "소유주",
+    "market": "마켓"
   },
   "Header": {
     "dashboard": "대시보드",
@@ -60,7 +61,8 @@
     "menuProfile": "프로필",
     "menuSettings": "설정",
     "menuSignOut": "로그아웃",
-    "owners": "소유주"
+    "owners": "소유주",
+    "market": "마켓"
   },
   "ModeToggle": {
     "switchMode": "{mode} 모드로 전환"
@@ -3014,5 +3016,23 @@
     "pageOf": "{pages}페이지 중 {page}페이지",
     "previous": "이전 페이지",
     "next": "다음 페이지"
+  },
+  "Market": {
+    "title": "마켓",
+    "subtitle": "모니터링 중인 중개인 그룹의 매물과 요청을 소유주, 유닛, 고객과 매칭합니다.",
+    "onlyMatches": "매칭만",
+    "empty": "아직 없습니다. 그룹 리스너가 실행되면 선택한 그룹의 게시물이 여기에 표시됩니다.",
+    "unknownGroup": "그룹",
+    "matches": "매칭:",
+    "original": "원본 게시물",
+    "messageSender": "{name}에게 메시지",
+    "kind": {
+      "all": "전체",
+      "distress_sale": "급매",
+      "sale_listing": "매매",
+      "rent_listing": "임대",
+      "buyer_requirement": "매수자",
+      "tenant_requirement": "임차인"
+    }
   }
 }
