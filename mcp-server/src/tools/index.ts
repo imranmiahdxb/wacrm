@@ -10,13 +10,16 @@ import type { Config } from '../config.js';
 import { registerReadTools } from './read.js';
 import { registerWriteTools } from './write.js';
 import { registerBroadcastTools } from './broadcast.js';
+import { registerHermesReadTools, registerHermesWriteTools } from './hermes.js';
 
 export function registerTools(server: McpServer, client: WacrmClient, config: Config): string[] {
   const enabled: string[] = ['read'];
   registerReadTools(server, client);
+  registerHermesReadTools(server, client);
 
   if (config.enableWrites) {
     registerWriteTools(server, client);
+    registerHermesWriteTools(server, client);
     enabled.push('write');
   }
 

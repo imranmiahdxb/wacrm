@@ -35,3 +35,21 @@ POST /api/v1/calls
 Callback kinds: `tenant_leaving {leaveDate}`, `renewed {tenancyEndDate?}`, `selling_later {saleDate}`, `call_on {date, time?}`, `tenancy_end {tenancyEndDate}`, `no_clear_answer {temperature}`. Dates are `YYYY-MM-DD` in the account's timezone (default Asia/Dubai); callbacks skip Saturday and Sunday unless the client named the date. Rules can be overridden per account in `assistant_settings.callback_rules`.
 
 Only key points are stored. Never send audio or full transcripts.
+
+## Remote connector for the Claude app
+
+`mcp-server/` now has an HTTP entry point (`npm run build && npm run start:http`) so the CRM can be added to the Claude app as a custom connector by URL.
+
+Environment:
+
+| Variable | Value |
+|---|---|
+| `WACRM_BASE_URL` | Your CRM URL, e.g. `https://crm.example.com` |
+| `WACRM_API_KEY` | An API key from Settings → API keys with `contacts:read`, `conversations:read`, `messages:read`, `tasks:read`, `tasks:write`, `calls:write` |
+| `WACRM_ENABLE_WRITES` | `true` to allow log_call_notes / create_task / update_task (and the existing write tools) |
+| `MCP_URL_SECRET` | A random string of at least 32 characters (`openssl rand -hex 24`) |
+| `PORT` | Default `8787` |
+
+Connector URL: `https://<host>/mcp/<MCP_URL_SECRET>`. Treat it like a password: anyone with the URL can use the tools. Rotate the secret if it leaks. Health check: `GET /health`.
+
+Hermes tools: `get_next_action`, `get_contact_brief`, `list_tasks` (always on); `log_call_notes`, `create_task`, `update_task` (writes).

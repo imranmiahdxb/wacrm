@@ -176,4 +176,36 @@ export class WacrmClient {
   getBroadcast(id: string): Promise<{ data: unknown }> {
     return this.request('GET', `/broadcasts/${encodeURIComponent(id)}`);
   }
+
+  // --- Hermes: tasks, briefs, calls --------------------------------
+
+  nextAction(): Promise<{ data: unknown }> {
+    return this.request('GET', '/next-action');
+  }
+
+  contactBrief(id: string): Promise<{ data: unknown }> {
+    return this.request('GET', `/contacts/${encodeURIComponent(id)}/brief`);
+  }
+
+  listTasks(query: {
+    limit?: number;
+    cursor?: string;
+    status?: string;
+    contact_id?: string;
+    due_before?: string;
+  }): Promise<Paginated<unknown>> {
+    return this.list('/tasks', query);
+  }
+
+  createTask(body: unknown): Promise<{ data: unknown }> {
+    return this.request('POST', '/tasks', { body });
+  }
+
+  updateTask(id: string, body: unknown): Promise<{ data: unknown }> {
+    return this.request('PATCH', `/tasks/${encodeURIComponent(id)}`, { body });
+  }
+
+  logCall(body: unknown): Promise<{ data: unknown }> {
+    return this.request('POST', '/calls', { body });
+  }
 }
