@@ -41,7 +41,8 @@
     "defaultAvatar": "Avatar",
     "menuProfile": "Perfil",
     "menuSettings": "Configurações",
-    "menuSignOut": "Sair"
+    "menuSignOut": "Sair",
+    "owners": "Proprietários"
   },
   "Header": {
     "dashboard": "Painel",
@@ -58,7 +59,8 @@
     "defaultAvatar": "Avatar",
     "menuProfile": "Perfil",
     "menuSettings": "Configurações",
-    "menuSignOut": "Sair"
+    "menuSignOut": "Sair",
+    "owners": "Proprietários"
   },
   "ModeToggle": {
     "switchMode": "Mudar para o modo {mode}"
@@ -2983,5 +2985,34 @@
       "metaApiStatus": "Erro da API da Meta: {status}",
       "syncFailed": "Falha ao sincronizar os modelos"
     }
+  },
+  "Owners": {
+    "title": "Proprietários",
+    "subtitle": "{count, plural, =1 {# unidade} other {# unidades}}",
+    "import": "Importar proprietários (CSV)",
+    "importHelp": "Importar: salve sua planilha de proprietários como CSV. Precisa das colunas Prédio (ou Projeto) e Unidade, e de pelo menos uma coluna de telefone. Nome, telefones extras, quartos, área, vencimento, aluguel, status e notas também são lidos se existirem. Contratos que vencem nos próximos 150 dias recebem uma tarefa de acompanhamento.",
+    "importDone": "{rows} linhas importadas: {created} novos proprietários, {units} unidades, {followUps} acompanhamentos, {skipped} ignoradas.",
+    "importError": "A importação falhou. Verifique o arquivo e tente novamente.",
+    "loadError": "Não foi possível carregar os proprietários.",
+    "searchPlaceholder": "Buscar prédio, unidade, proprietário ou número",
+    "allUnits": "Todas as unidades",
+    "endingWithin": "Vence em {days} dias",
+    "colUnit": "Unidade",
+    "colOwner": "Proprietário",
+    "colNumbers": "Números",
+    "colTenancyEnd": "Fim do contrato",
+    "colStatus": "Status",
+    "colRent": "Aluguel (AED)",
+    "empty": "Ainda não há unidades. Importe uma planilha de proprietários para começar.",
+    "noOwner": "Nenhum proprietário vinculado",
+    "unnamed": "Sem nome",
+    "studio": "Estúdio",
+    "beds": "{count, plural, =1 {# quarto} other {# quartos}}",
+    "daysLeft": "{days, plural, =1 {falta # dia} other {faltam # dias}}",
+    "call": "Ligar",
+    "whatsapp": "WhatsApp",
+    "pageOf": "Página {page} de {pages}",
+    "previous": "Página anterior",
+    "next": "Próxima página"
   }
 }

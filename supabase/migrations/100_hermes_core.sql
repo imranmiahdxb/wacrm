@@ -47,7 +47,12 @@ ALTER TABLE contacts
   ADD COLUMN IF NOT EXISTS sale_interest    boolean NOT NULL DEFAULT false,
   ADD COLUMN IF NOT EXISTS date_of_birth    date,
   ADD COLUMN IF NOT EXISTS language         text,
-  ADD COLUMN IF NOT EXISTS closed_reason    text;
+  ADD COLUMN IF NOT EXISTS closed_reason    text,
+  -- Extra numbers for the same person (owners often have 2-3), digits only.
+  ADD COLUMN IF NOT EXISTS alt_phones       text[] NOT NULL DEFAULT '{}',
+  ADD COLUMN IF NOT EXISTS email_hermes     text,
+  -- Where the record came from ("DXB expiry Dec 2026", "Burj Crown owners.xlsx").
+  ADD COLUMN IF NOT EXISTS data_source      text;
 
 -- ------------------------------------------------------------
 -- Units

@@ -41,7 +41,8 @@
     "defaultAvatar": "Avatar",
     "menuProfile": "Profile",
     "menuSettings": "Settings",
-    "menuSignOut": "Sign out"
+    "menuSignOut": "Sign out",
+    "owners": "Owners"
   },
   "Header": {
     "dashboard": "Dashboard",
@@ -58,7 +59,8 @@
     "defaultAvatar": "Avatar",
     "menuProfile": "Profile",
     "menuSettings": "Settings",
-    "menuSignOut": "Sign out"
+    "menuSignOut": "Sign out",
+    "owners": "Owners"
   },
   "ModeToggle": {
     "switchMode": "Switch to {mode} mode"
@@ -2983,5 +2985,34 @@
       "metaApiStatus": "Meta API error: {status}",
       "syncFailed": "Failed to sync templates"
     }
+  },
+  "Owners": {
+    "title": "Owners",
+    "subtitle": "{count, plural, =1 {# unit} other {# units}}",
+    "import": "Import owners (CSV)",
+    "importHelp": "Import: save your owner spreadsheet as CSV. Needs Building (or Project) and Unit columns, plus at least one phone column. Owner name, extra phones, beds, size, expiry, rent, status and notes are picked up when present. Tenancies ending in the next 150 days get a follow-up task.",
+    "importDone": "Imported {rows} rows: {created} new owners, {units} units, {followUps} follow-ups booked, {skipped} skipped.",
+    "importError": "Import failed. Check the file and try again.",
+    "loadError": "Couldn't load owners.",
+    "searchPlaceholder": "Search building, unit, owner or number",
+    "allUnits": "All units",
+    "endingWithin": "Ending in {days} days",
+    "colUnit": "Unit",
+    "colOwner": "Owner",
+    "colNumbers": "Numbers",
+    "colTenancyEnd": "Tenancy ends",
+    "colStatus": "Status",
+    "colRent": "Rent (AED)",
+    "empty": "No units yet. Import an owner spreadsheet to get started.",
+    "noOwner": "No owner linked",
+    "unnamed": "Unnamed",
+    "studio": "Studio",
+    "beds": "{count, plural, =1 {# bed} other {# beds}}",
+    "daysLeft": "{days, plural, =1 {# day left} other {# days left}}",
+    "call": "Call",
+    "whatsapp": "WhatsApp",
+    "pageOf": "Page {page} of {pages}",
+    "previous": "Previous page",
+    "next": "Next page"
   }
 }

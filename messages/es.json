@@ -41,7 +41,8 @@
     "defaultAvatar": "Avatar",
     "menuProfile": "Perfil",
     "menuSettings": "Configuración",
-    "menuSignOut": "Cerrar sesión"
+    "menuSignOut": "Cerrar sesión",
+    "owners": "Propietarios"
   },
   "Header": {
     "dashboard": "Panel",
@@ -58,7 +59,8 @@
     "defaultAvatar": "Avatar",
     "menuProfile": "Perfil",
     "menuSettings": "Configuración",
-    "menuSignOut": "Cerrar sesión"
+    "menuSignOut": "Cerrar sesión",
+    "owners": "Propietarios"
   },
   "ModeToggle": {
     "switchMode": "Cambiar al modo {mode}"
@@ -2983,5 +2985,34 @@
       "metaApiStatus": "Error de la API de Meta: {status}",
       "syncFailed": "Error al sincronizar las plantillas"
     }
+  },
+  "Owners": {
+    "title": "Propietarios",
+    "subtitle": "{count, plural, =1 {# unidad} other {# unidades}}",
+    "import": "Importar propietarios (CSV)",
+    "importHelp": "Importar: guarda tu hoja de propietarios como CSV. Necesita columnas de Edificio (o Proyecto) y Unidad, y al menos una columna de teléfono. Se leen también nombre, teléfonos extra, dormitorios, tamaño, vencimiento, alquiler, estado y notas si existen. Los contratos que vencen en los próximos 150 días reciben una tarea de seguimiento.",
+    "importDone": "Importadas {rows} filas: {created} propietarios nuevos, {units} unidades, {followUps} seguimientos, {skipped} omitidas.",
+    "importError": "La importación falló. Revisa el archivo e inténtalo de nuevo.",
+    "loadError": "No se pudieron cargar los propietarios.",
+    "searchPlaceholder": "Buscar edificio, unidad, propietario o número",
+    "allUnits": "Todas las unidades",
+    "endingWithin": "Vence en {days} días",
+    "colUnit": "Unidad",
+    "colOwner": "Propietario",
+    "colNumbers": "Números",
+    "colTenancyEnd": "Fin del contrato",
+    "colStatus": "Estado",
+    "colRent": "Alquiler (AED)",
+    "empty": "Aún no hay unidades. Importa una hoja de propietarios para empezar.",
+    "noOwner": "Sin propietario vinculado",
+    "unnamed": "Sin nombre",
+    "studio": "Estudio",
+    "beds": "{count, plural, =1 {# dormitorio} other {# dormitorios}}",
+    "daysLeft": "{days, plural, =1 {queda # día} other {quedan # días}}",
+    "call": "Llamar",
+    "whatsapp": "WhatsApp",
+    "pageOf": "Página {page} de {pages}",
+    "previous": "Página anterior",
+    "next": "Página siguiente"
   }
 }
