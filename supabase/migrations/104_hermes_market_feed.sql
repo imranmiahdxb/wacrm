@@ -50,7 +50,9 @@ CREATE INDEX IF NOT EXISTS requirements_active_idx ON requirements (account_id, 
 
 -- Which groups to read, by WhatsApp group id. Nothing else is read.
 ALTER TABLE assistant_settings
-  ADD COLUMN IF NOT EXISTS monitored_groups jsonb NOT NULL DEFAULT '[]'::jsonb;  -- [{ "id": "...@g.us", "name": "NEW STOCK CHAT - DOWNTOWN" }]
+  ADD COLUMN IF NOT EXISTS monitored_groups jsonb NOT NULL DEFAULT '[]'::jsonb,  -- [{ "id": "...@g.us", "name": "NEW STOCK CHAT - DOWNTOWN" }]
+  -- Cost control: at most this many group posts are read by the AI per day (the rest are stored, unread).
+  ADD COLUMN IF NOT EXISTS groups_daily_ai_cap integer NOT NULL DEFAULT 300;
 
 DO $$
 DECLARE t text;

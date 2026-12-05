@@ -35,6 +35,11 @@ export function worthClassifying(text: string): boolean {
   return /\d|bed|br\b|studio|villa|apartment|apt|unit|rent|sale|sell|buy|budget|aed|k\b|m\b|tenant|investor/i.test(t);
 }
 
+/** How many more posts the AI may read in the current 24-hour window. */
+export function remainingBudget(cap: number, readSoFar: number): number {
+  return Math.max(0, Math.floor(cap) - readSoFar);
+}
+
 async function loadMatchData(db: SupabaseClient, accountId: string): Promise<{ reqs: RequirementRow[]; units: UnitForMatch[] }> {
   const [reqRes, unitRes] = await Promise.all([
     db
@@ -77,7 +82,7 @@ export async function ingestGroupMessages(
 ): Promise<{ stored: number; classified: number; alerts: number }> {
   const { data: settings } = await db
     .from('assistant_settings')
-    .select('monitored_groups, timezone, operator_conversation_id')
+    .select('monitored_groups, timezone, operator_conversation_id, groups_daily_ai_cap')
     .eq('account_id', accountId)
     .maybeSingle();
   const allowed = new Set(((settings?.monitored_groups ?? []) as Array<{ id: string }>).map((g) => g.id));
@@ -105,7 +110,19 @@ export async function ingestGroupMessages(
     )
     .select('id, text, group_name, sender_name, sender_phone');
   if (error) throw error;
-  const fresh = (inserted ?? []).filter((p) => worthClassifying(p.text as string));
+  let fresh = (inserted ?? []).filter((p) => worthClassifying(p.text as string));
+
+  // Daily AI budget: posts beyond the cap are kept but not read by the AI.
+  const cap = settings?.groups_daily_ai_cap ?? 300;
+  const startOfDay = new Date(Date.now() - 24 * 3600_000).toISOString();
+  const { count: readToday } = await db
+    .from('group_posts')
+    .select('id', { count: 'exact', head: true })
+    .eq('account_id', accountId)
+    .not('kind', 'is', null)
+    .gte('created_at', startOfDay);
+  const remaining = remainingBudget(cap, readToday ?? 0);
+  if (fresh.length > remaining) fresh = fresh.slice(0, remaining);
 
   const config = fresh.length ? await loadAiConfig(db, accountId, { requireActive: false }) : null;
   if (!config) return { stored: inserted?.length ?? 0, classified: 0, alerts: 0 };

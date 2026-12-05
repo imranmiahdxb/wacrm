@@ -126,4 +126,6 @@ Each post is classified by the account's AI model (distress sale, sale or rent l
 
 Imran adds what a client wants from WhatsApp with `req: 2BR Burj Crown up to 1.85M` while that client is in focus.
 
+Cost control: at most `assistant_settings.groups_daily_ai_cap` posts (default 300) are read by the AI per 24 hours; chit-chat is skipped before any AI call; anything over the cap is stored but not read.
+
 "Distress" means the post itself says so (urgent, below OP, price drop, a stated discount). Prices are not yet checked against DXB Interact comparables.
