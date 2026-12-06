@@ -148,9 +148,9 @@ export function CoverControls() {
 
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <span>{t('hours')}</span>
-        <Input type="time" className="h-8 w-28" value={s.reply_hours_start} onChange={(e) => setS({ ...s, reply_hours_start: e.target.value })} onBlur={() => void save({ reply_hours_start: s.reply_hours_start })} />
+        <Input type="time" className="h-8 w-36" value={s.reply_hours_start} onChange={(e) => setS({ ...s, reply_hours_start: e.target.value })} onBlur={() => void save({ reply_hours_start: s.reply_hours_start })} />
         <span>–</span>
-        <Input type="time" className="h-8 w-28" value={s.reply_hours_end} onChange={(e) => setS({ ...s, reply_hours_end: e.target.value })} onBlur={() => void save({ reply_hours_end: s.reply_hours_end })} />
+        <Input type="time" className="h-8 w-36" value={s.reply_hours_end} onChange={(e) => setS({ ...s, reply_hours_end: e.target.value })} onBlur={() => void save({ reply_hours_end: s.reply_hours_end })} />
         <span className={`inline-flex items-center gap-1 ${readerOnline ? 'text-green-600' : 'text-muted-foreground'}`}>
           <ShieldCheck className="h-3.5 w-3.5" /> {readerOnline ? t('readerOn') : t('readerOff')}
         </span>
