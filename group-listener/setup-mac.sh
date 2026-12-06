@@ -70,13 +70,19 @@ fi
 
 echo "→ Starting the reader in the background…"
 npx --yes pm2 delete hermes-reader >/dev/null 2>&1 || true
+npx --yes pm2 flush hermes-reader >/dev/null 2>&1 || true
 rm -f pairing-code.txt
-npx --yes pm2 start npm --name hermes-reader -- start >/dev/null
+# Not linked yet: start from a clean slate, so a failed earlier attempt can't get in the way.
+if [ ! -f auth/creds.json ] || ! grep -q '"registered":true' auth/creds.json 2>/dev/null; then
+  rm -rf auth
+fi
+# Exit code 2 means "stopped on purpose" (logged out or replaced): pm2 must not restart it.
+npx --yes pm2 start dist/index.js --name hermes-reader --node-args="--env-file=.env" --stop-exit-codes 2 >/dev/null
 npx --yes pm2 save >/dev/null
 
 if [ ! -f auth/creds.json ] || ! grep -q '"registered":true' auth/creds.json 2>/dev/null; then
   echo "→ Getting your pairing code…"
-  for _ in $(seq 1 30); do
+  for _ in $(seq 1 45); do
     [ -s pairing-code.txt ] && grep -qv Linked pairing-code.txt && break
     sleep 1
   done

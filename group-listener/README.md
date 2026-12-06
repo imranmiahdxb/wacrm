@@ -45,6 +45,6 @@ First link: `npm start`. It prints an 8-character code. On your phone: WhatsApp 
 
 Pick groups (optional): `npm run list-groups`, copy the ids you want into `GROUP_IDS`, restart.
 
-Keep it running: `npx pm2 start npm --name hermes-reader -- start && npx pm2 save`.
+Keep it running: the setup script starts it with pm2 (`npx pm2 logs hermes-reader` to watch).
 
 Tests: `npm test`.

@@ -38,7 +38,7 @@
 // ============================================================
 
 import { createHmac } from 'node:crypto';
-import { writeFileSync } from 'node:fs';
+import { rmSync, writeFileSync } from 'node:fs';
 import makeWASocket, { Browsers, DisconnectReason, useMultiFileAuthState, type WAMessage } from 'baileys';
 import pino from 'pino';
 import { classify, isRecent, shouldStopFor, type Classified } from './classify.js';
@@ -75,6 +75,8 @@ const groupNames = new Map<string, string>();
 let ownPhone = '';
 let ownJids: string[] = [];
 let attempts = 0;
+let linkTries = 0;
+const MAX_LINK_TRIES = 3;
 let connected = false;
 let activeReplyTools: ReplyTools | null = null;
 let replying = false;
@@ -263,10 +265,21 @@ async function start(): Promise<void> {
       connected = false;
       const code = (lastDisconnect?.error as { output?: { statusCode?: number } } | undefined)?.output?.statusCode;
       const stop = shouldStopFor(code, DisconnectReason as unknown as Record<string, number>);
+      if (stop && linking && linkTries < MAX_LINK_TRIES) {
+        // A half-finished link: start again with a clean slate and a new code, a few times at most.
+        linkTries++;
+        console.warn(`[reader] linking didn't complete (${stop}); starting a fresh link, try ${linkTries} of ${MAX_LINK_TRIES}`);
+        rmSync('./auth', { recursive: true, force: true });
+        writeFileSync('pairing-code.txt', '');
+        setTimeout(() => void start(), 5_000);
+        return;
+      }
       if (stop) {
-        console.error(`[reader] stopped: ${stop}. Not reconnecting. Check WhatsApp → Linked devices on your phone.`);
+        console.error(`[reader] stopped: ${stop}. Not reconnecting. Check WhatsApp → Linked devices on your phone, then run the setup again.`);
+        writeFileSync('pairing-code.txt', `Stopped: ${stop}. Run the setup again to link.\n`);
         await flush();
-        process.exit(1);
+        // Exit code 2 tells pm2 not to restart it: no reconnect loop.
+        process.exit(2);
       }
       // While linking (and right after the phone accepts the code) come back fast; otherwise back off slowly.
       const quick = linking || code === (DisconnectReason as unknown as Record<string, number>).restartRequired;
