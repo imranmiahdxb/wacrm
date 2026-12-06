@@ -6,6 +6,7 @@ import { useFormatter, useTranslations } from 'next-intl'
 
 import type { PhoneHealth } from '@/lib/whatsapp/phone-health'
 import { cn } from '@/lib/utils'
+import { useReaderStatus } from '@/components/hermes/use-reader-status'
 
 const DOT_CLASS = {
   GREEN: 'bg-status-good',
@@ -18,6 +19,7 @@ export function WhatsAppHealthChip() {
   const t = useTranslations('Dashboard.overview.health')
   const format = useFormatter()
   const [health, setHealth] = useState<PhoneHealth | null>(null)
+  const reader = useReaderStatus()
 
   useEffect(() => {
     let cancelled = false
@@ -31,6 +33,20 @@ export function WhatsAppHealthChip() {
       cancelled = true
     }
   }, [])
+
+  // Linked through the reader on the Mac (no Meta connection): say so, not "not connected".
+  if (reader.online && (!health || health.state !== 'connected')) {
+    return (
+      <Link
+        href="/send"
+        title={t('title')}
+        className="inline-flex h-8 max-w-full items-center gap-2 rounded-lg border border-border bg-card px-2.5 text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      >
+        <span className={cn('size-2 shrink-0 rounded-full', DOT_CLASS.GREEN)} aria-hidden />
+        <span className="truncate">{[t('readerLinked'), reader.phone].filter(Boolean).join(' · ')}</span>
+      </Link>
+    )
+  }
 
   if (!health) return null
 

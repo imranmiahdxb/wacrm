@@ -154,7 +154,8 @@
         "perDay": "{count}/day",
         "unlimited": "No daily limit",
         "disconnected": "WhatsApp not connected",
-        "unavailable": "Couldn't check your number"
+        "unavailable": "Couldn't check your number",
+        "readerLinked": "WhatsApp linked"
       },
       "attention": {
         "waiting": "Waiting for a reply",
@@ -1966,7 +1967,9 @@
       "phoneNumberIdNotNumeric": "Phone Number ID must contain only digits. Copy the numeric id from Meta → WhatsApp → API Setup, not the phone number itself.",
       "wabaIdNotNumeric": "WhatsApp Business Account ID must contain only digits. Copy it from Meta → WhatsApp → API Setup.",
       "wabaSubscribed": "The WhatsApp Business Account is subscribed to this app — inbound webhooks can be delivered.",
-      "wabaNotSubscribed": "The WhatsApp Business Account is not subscribed to this app, so Meta will not deliver inbound webhooks. Re-enter the access token and save again to subscribe it."
+      "wabaNotSubscribed": "The WhatsApp Business Account is not subscribed to this app, so Meta will not deliver inbound webhooks. Re-enter the access token and save again to subscribe it.",
+      "readerLinkedTitle": "WhatsApp linked through your Mac ({phone})",
+      "readerLinkedDesc": "Your chats come in through the reader on your Mac, so nothing below is needed. The Meta settings are only for the official API, if you ever switch to it."
     },
     "sections": {
       "overview": "Overview",

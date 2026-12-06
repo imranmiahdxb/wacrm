@@ -154,7 +154,8 @@
         "perDay": "{count}/dia",
         "unlimited": "Sem limite diário",
         "disconnected": "WhatsApp não conectado",
-        "unavailable": "Não foi possível verificar seu número"
+        "unavailable": "Não foi possível verificar seu número",
+        "readerLinked": "WhatsApp vinculado"
       },
       "attention": {
         "waiting": "Aguardando resposta",
@@ -1966,7 +1967,9 @@
       "phoneNumberIdNotNumeric": "O Phone Number ID deve conter apenas dígitos. Copie o id numérico em Meta → WhatsApp → Configuração da API, não o número de telefone em si.",
       "wabaIdNotNumeric": "O ID da conta do WhatsApp Business deve conter apenas dígitos. Copie-o em Meta → WhatsApp → Configuração da API.",
       "wabaSubscribed": "A conta do WhatsApp Business está inscrita neste app — os webhooks de entrada podem ser entregues.",
-      "wabaNotSubscribed": "A conta do WhatsApp Business não está inscrita neste app, então a Meta não entregará webhooks de entrada. Informe novamente o token de acesso e salve de novo para inscrevê-la."
+      "wabaNotSubscribed": "A conta do WhatsApp Business não está inscrita neste app, então a Meta não entregará webhooks de entrada. Informe novamente o token de acesso e salve de novo para inscrevê-la.",
+      "readerLinkedTitle": "WhatsApp vinculado pelo seu Mac ({phone})",
+      "readerLinkedDesc": "Suas conversas chegam pelo leitor no seu Mac, então nada abaixo é necessário. As configurações da Meta são só para a API oficial, caso um dia você mude para ela."
     },
     "sections": {
       "overview": "Visão geral",

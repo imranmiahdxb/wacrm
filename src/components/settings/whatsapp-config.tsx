@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, useCallback } from 'react';
+import { useReaderStatus } from '@/components/hermes/use-reader-status'
 import { toast } from 'sonner';
 import {
   Eye,
@@ -61,6 +62,7 @@ type WabaSubscription = {
 };
 
 export function WhatsAppConfig() {
+  const reader = useReaderStatus()
   const t = useTranslations('Settings.whatsapp');
   const supabase = createClient();
   // After multi-user, whatsapp_config is one-row-per-account, not
@@ -599,7 +601,20 @@ export function WhatsAppConfig() {
           </Alert>
         )}
 
-        {/* Connection Status */}
+        {/* Linked through the reader on the Mac: Meta setup below is optional. */}
+        {reader.online && (
+          <Alert className="bg-card border-border">
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="size-4 text-primary" />
+              <AlertTitle className="text-foreground mb-0">
+                {t('readerLinkedTitle', { phone: reader.phone ?? '' })}
+              </AlertTitle>
+            </div>
+            <AlertDescription className="text-muted-foreground">{t('readerLinkedDesc')}</AlertDescription>
+          </Alert>
+        )}
+
+        {/* Connection Status (Meta's official API) */}
         <Alert className="bg-card border-border">
           <div className="flex items-center gap-2">
             {connectionStatus === 'connected' ? (
