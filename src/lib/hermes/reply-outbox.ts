@@ -131,7 +131,7 @@ export function checkClaim(
 
 /** Gives the reader the replies that are due now and still allowed. At most one per call. */
 export async function claimDueReplies(db: SupabaseClient, accountId: string, now = new Date()): Promise<ClaimedReply[]> {
-  await db.from('assistant_settings').update({ reader_seen_at: now.toISOString() }).eq('account_id', accountId);
+  await db.from('assistant_settings').upsert({ account_id: accountId, reader_seen_at: now.toISOString() }, { onConflict: 'account_id' });
 
   // A claim with no result for 10 minutes is treated as failed, never retried blindly.
   await db
