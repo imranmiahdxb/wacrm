@@ -3,7 +3,7 @@ import { buildIcs, fold, icsDate, icsText } from './calendar';
 
 describe('calendar feed', () => {
   it('escapes text and dates', () => {
-    expect(icsText('a, b; c\\d\ne')).toBe('a\\, b\; c\\\\d\\ne');
+    expect(icsText('a, b; c\\d\ne')).toBe(String.raw`a\, b\; c\\d\ne`);
     expect(icsDate('2026-12-07T05:30:00.000Z')).toBe('20261207T053000Z');
   });
   it('folds long lines at 75 bytes', () => {
