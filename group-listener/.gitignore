@@ -3,3 +3,5 @@ dist
 auth
 .env
 pairing-code.txt
+qr.png
+qr.html

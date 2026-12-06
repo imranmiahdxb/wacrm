@@ -8,7 +8,7 @@
 # Installs into ~/hermes-reader, creates a private shared secret and
 # copies it to your clipboard (paste it into Vercel as
 # HERMES_GROUPS_SECRET), starts the reader in the background with pm2,
-# and shows the pairing code to type into WhatsApp → Linked devices.
+# and opens a QR code to scan in WhatsApp → Linked devices.
 # Running it again updates the code and keeps your settings and link.
 # ============================================================
 set -euo pipefail
@@ -71,7 +71,7 @@ fi
 echo "→ Starting the reader in the background…"
 npx --yes pm2 delete hermes-reader >/dev/null 2>&1 || true
 npx --yes pm2 flush hermes-reader >/dev/null 2>&1 || true
-rm -f pairing-code.txt
+rm -f pairing-code.txt qr.png qr.html
 # Not linked yet: start from a clean slate, so a failed earlier attempt can't get in the way.
 if [ ! -f auth/creds.json ] || ! grep -q '"registered":true' auth/creds.json 2>/dev/null; then
   rm -rf auth
@@ -81,21 +81,21 @@ npx --yes pm2 start dist/index.js --name hermes-reader --node-args="--env-file=.
 npx --yes pm2 save >/dev/null
 
 if [ ! -f auth/creds.json ] || ! grep -q '"registered":true' auth/creds.json 2>/dev/null; then
-  echo "→ Getting your pairing code…"
+  echo "→ Getting your QR code…"
   for _ in $(seq 1 45); do
-    [ -s pairing-code.txt ] && grep -qv Linked pairing-code.txt && break
+    [ -s qr.png ] && break
     sleep 1
   done
-  if [ -s pairing-code.txt ]; then
+  if [ -s qr.png ]; then
+    open qr.html
     echo
-    echo "  Pairing code: $(cat pairing-code.txt)"
-    echo "  On your phone: WhatsApp → Settings → Linked devices → Link a device"
-    echo "  → \"Link with phone number instead\" → type the code."
-    echo
-    echo "  Code expired? Get the current one with:  cat ~/hermes-reader/pairing-code.txt"
+    echo "  A page with the QR code has opened in your browser."
+    echo "  On your phone: WhatsApp → Settings → Linked devices → Link a device, and scan it."
+    echo "  The page refreshes itself; the code changes every minute. It says 'linked' when done."
+    echo "  Closed it? Open it again with:  open ~/hermes-reader/qr.html"
     echo
   else
-    echo "  No code yet. Run: npx pm2 logs hermes-reader"
+    echo "  No QR code yet. Run: npx pm2 logs hermes-reader"
   fi
 else
   echo "→ Already linked. Reader restarted."

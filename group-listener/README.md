@@ -38,10 +38,10 @@ HERMES_GROUPS_SECRET=<same 32+ character value as in Vercel>
 READ_CHATS=on
 GROUP_IDS=
 IGNORE_PHONES=
-PAIR_PHONE=971585370247
+LINK_WITH=qr
 ```
 
-First link: `npm start`. It prints an 8-character code. On your phone: WhatsApp → Settings → Linked devices → Link a device → "Link with phone number instead", and type the code.
+First link: the setup script opens a page with a QR code. On your phone: WhatsApp → Settings → Linked devices → Link a device, and scan it. (Or `LINK_WITH=code` with `PAIR_PHONE` for an 8-character code.)
 
 Pick groups (optional): `npm run list-groups`, copy the ids you want into `GROUP_IDS`, restart.
 

@@ -30,7 +30,8 @@
 //   READ_CHATS            on (default) | off — forward one-to-one chats
 //   GROUP_IDS             optional, comma-separated group ids (from --list-groups)
 //   IGNORE_PHONES         optional, comma-separated numbers never forwarded (family, friends)
-//   PAIR_PHONE            your WhatsApp number, for the first link only, e.g. 971585370247
+//   LINK_WITH             qr (default): scan a QR code | code: type a pairing code (needs PAIR_PHONE)
+//   PAIR_PHONE            your WhatsApp number, only for LINK_WITH=code, e.g. 971585370247
 //   SEND_REPLIES          on (default) | off — off blocks cover replies on this Mac whatever the CRM says
 //
 // First run:  npm install && npm run build && npm run list-groups
@@ -41,6 +42,7 @@ import { createHmac } from 'node:crypto';
 import { rmSync, writeFileSync } from 'node:fs';
 import makeWASocket, { Browsers, DisconnectReason, useMultiFileAuthState, type WAMessage } from 'baileys';
 import pino from 'pino';
+import QRCode from 'qrcode';
 import { classify, isRecent, shouldStopFor, type Classified } from './classify.js';
 
 const LIST_ONLY = process.argv.includes('--list-groups');
@@ -61,6 +63,8 @@ const READ_CHATS = (env('READ_CHATS', false) || 'on').toLowerCase() !== 'off';
 const GROUP_IDS = new Set(env('GROUP_IDS', false).split(',').map((s) => s.trim()).filter(Boolean));
 const IGNORE = new Set(env('IGNORE_PHONES', false).split(',').map((s) => s.replace(/\D/g, '')).filter(Boolean));
 const PAIR_PHONE = env('PAIR_PHONE', false).replace(/\D/g, '');
+// How to link the first time: a QR code to scan (default), or an 8-character code typed on the phone.
+const LINK_WITH = (env('LINK_WITH', false) || 'qr').toLowerCase() === 'code' ? 'code' : 'qr';
 // Cover-mode replies are switched on and off in the CRM. SEND_REPLIES=off here blocks them on this Mac too.
 const SEND_REPLIES = (env('SEND_REPLIES', false) || 'on').toLowerCase() !== 'off';
 const LOCAL_HOURLY_BRAKE = 10;
@@ -186,6 +190,29 @@ async function flush(): Promise<void> {
   }
 }
 
+const QR_PAGE = `<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="5">
+<title>Link WhatsApp</title>
+<body style="font-family:-apple-system,sans-serif;text-align:center;padding:40px">
+<h2>Scan with WhatsApp</h2>
+<p>On your phone: WhatsApp → Settings → Linked devices → Link a device, then point it at this code.</p>
+<img src="qr.png?ts=${'${Date.now()}'}" width="320" height="320" alt="QR code" onerror="this.replaceWith('Waiting for the code…')">
+<p style="color:#888">This page refreshes itself; the code changes every minute.</p>
+</body>`;
+const LINKED_PAGE = `<!doctype html><meta charset="utf-8"><title>Linked</title>
+<body style="font-family:-apple-system,sans-serif;text-align:center;padding:40px"><h2>✅ WhatsApp linked</h2><p>You can close this page.</p></body>`;
+
+/** Writes the current QR to qr.png (shown by qr.html, which refreshes itself) and to the log. */
+async function showQr(qr: string): Promise<void> {
+  try {
+    await QRCode.toFile('qr.png', qr, { width: 320, margin: 2 });
+    writeFileSync('qr.html', QR_PAGE.replace("${Date.now()}", String(Date.now())));
+    console.log(await QRCode.toString(qr, { type: 'terminal', small: true }));
+    console.log('Scan with WhatsApp → Settings → Linked devices → Link a device (or open ~/hermes-reader/qr.html).');
+  } catch (err) {
+    console.error('[reader] could not draw the QR code:', (err as Error).message);
+  }
+}
+
 function disabled(name: string) {
   return () => {
     throw new Error(`[reader] ${name} is disabled: this reader never sends anything.`);
@@ -222,15 +249,18 @@ async function start(): Promise<void> {
   sock.ev.on('creds.update', saveCreds);
 
   const linking = !sock.authState.creds.registered;
-  if (linking && !PAIR_PHONE) {
-    console.error('Not linked yet. Set PAIR_PHONE to your WhatsApp number (e.g. 971585370247) and start again to get a pairing code.');
+  if (linking && LINK_WITH === 'code' && !PAIR_PHONE) {
+    console.error('LINK_WITH=code needs PAIR_PHONE (your WhatsApp number, e.g. 971585370247).');
     process.exit(1);
   }
   let codeRequested = false;
 
   sock.ev.on('connection.update', async ({ connection, lastDisconnect, qr }) => {
     // Ask for the pairing code once WhatsApp is ready to link (the first QR), once per connection.
-    if (qr && linking && !codeRequested) {
+    if (qr && linking && LINK_WITH === 'qr') {
+      await showQr(qr);
+    }
+    if (qr && linking && LINK_WITH === 'code' && !codeRequested) {
       codeRequested = true;
       try {
         const code = await sock.requestPairingCode(PAIR_PHONE);
@@ -242,7 +272,11 @@ async function start(): Promise<void> {
       }
     }
     if (connection === 'open') {
-      if (linking) writeFileSync('pairing-code.txt', 'Linked.\n');
+      if (linking) {
+        writeFileSync('pairing-code.txt', 'Linked.\n');
+        writeFileSync('qr.html', LINKED_PAGE);
+        rmSync('qr.png', { force: true });
+      }
       attempts = 0;
       connected = true;
       const me = sock.user;
