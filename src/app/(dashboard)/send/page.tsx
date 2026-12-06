@@ -12,7 +12,15 @@ import { createClient } from '@/lib/supabase/client';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import { Check, Clock, Loader2, MessageCircle, Send, X } from 'lucide-react';
+import {
+  RefreshCw,
+  Check,
+  Clock,
+  Loader2,
+  MessageCircle,
+  Send,
+  X,
+} from 'lucide-react';
 import {
   buildSendList,
   waLink,
@@ -156,6 +164,34 @@ export default function SendListPage() {
     setRows((r) => r.filter((x) => x.id !== item.taskId));
   }
 
+  async function redraft(item: SendItem) {
+    setBusy(item.taskId);
+    const res = await fetch(`/api/hermes/contacts/${item.contactId}/redraft`, {
+      method: 'POST',
+    });
+    setBusy(null);
+    const body = (await res.json().catch(() => ({}))) as {
+      draft?: string | null;
+      error?: string;
+    };
+    if (!res.ok || !body.draft) {
+      toast.error(body.error ?? t('failed'));
+      return;
+    }
+    setEdits((m) => {
+      const next = { ...m };
+      delete next[item.taskId];
+      return next;
+    });
+    setRows((r) =>
+      r.map((x) =>
+        x.id === item.taskId
+          ? { ...x, draft_message: body.draft ?? x.draft_message }
+          : x
+      )
+    );
+  }
+
   async function markDone(item: SendItem) {
     setBusy(item.taskId);
     await supabase
@@ -268,6 +304,17 @@ export default function SendListPage() {
                           >
                             <Check className="mr-1 h-3.5 w-3.5" /> {t('sent')}
                           </Button>
+                          {section === 'replies' && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              disabled={busy === item.taskId}
+                              onClick={() => void redraft(item)}
+                            >
+                              <RefreshCw className="mr-1 h-3.5 w-3.5" />{' '}
+                              {t('redraft')}
+                            </Button>
+                          )}
                           <Button
                             size="sm"
                             variant="ghost"

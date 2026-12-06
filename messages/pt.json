@@ -3085,7 +3085,8 @@
       "agent": "Corretor",
       "other": "Pessoal"
     },
-    "done": "Feito"
+    "done": "Feito",
+    "redraft": "Refazer"
   },
   "Todo": {
     "title": "Tarefas",
@@ -3109,5 +3110,26 @@
     "copyGoogle": "Copiar link para o Google Agenda",
     "copied": "Link copiado",
     "googleHow": "Google Agenda no computador: Outras agendas → + → Do URL → colar. Mantenha este link privado: quem tiver o link vê suas tarefas."
+  },
+  "ClientNotes": {
+    "title": "Notas da IA",
+    "refresh": "Atualizar notas",
+    "failed": "Não foi possível atualizar as notas.",
+    "empty": "Ainda sem notas. Elas são escritas conforme a conversa avança, ou toque em atualizar.",
+    "updated": "Atualizado {when}",
+    "type": {
+      "owner": "Proprietário",
+      "tenant": "Inquilino",
+      "buyer": "Comprador",
+      "investor": "Investidor",
+      "agent": "Corretor",
+      "other": "Pessoal"
+    },
+    "temp": {
+      "hot": "Quente",
+      "warm": "Morno",
+      "nurture": "Nutrir",
+      "cold": "Frio"
+    }
   }
 }

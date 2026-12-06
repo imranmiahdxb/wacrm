@@ -3085,7 +3085,8 @@
       "agent": "중개인",
       "other": "개인"
     },
-    "done": "완료"
+    "done": "완료",
+    "redraft": "다시 작성"
   },
   "Todo": {
     "title": "할 일",
@@ -3109,5 +3110,26 @@
     "copyGoogle": "Google 캘린더용 링크 복사",
     "copied": "링크 복사됨",
     "googleHow": "컴퓨터의 Google 캘린더: 다른 캘린더 → + → URL로 추가 → 붙여넣기. 이 링크는 비공개로 보관하세요. 링크가 있으면 누구나 할 일을 볼 수 있습니다."
+  },
+  "ClientNotes": {
+    "title": "AI 메모",
+    "refresh": "메모 새로고침",
+    "failed": "메모를 새로고침하지 못했습니다.",
+    "empty": "아직 메모가 없습니다. 대화가 진행되면 작성되며, 새로고침을 눌러도 됩니다.",
+    "updated": "{when} 업데이트",
+    "type": {
+      "owner": "집주인",
+      "tenant": "세입자",
+      "buyer": "구매자",
+      "investor": "투자자",
+      "agent": "중개인",
+      "other": "개인"
+    },
+    "temp": {
+      "hot": "뜨거움",
+      "warm": "따뜻함",
+      "nurture": "육성",
+      "cold": "차가움"
+    }
   }
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { ClientNotes } from "@/components/hermes/client-notes";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { canSendMessages } from "@/lib/auth/roles";
@@ -196,6 +197,9 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
               <p className="text-xs text-muted-foreground">{contact.company}</p>
             )}
           </div>
+
+          {/* AI notes: the note-taker's running summary of this client */}
+          <ClientNotes contactId={contact.id} />
 
           {/* Phone */}
           <div className="mt-4 space-y-2">

@@ -22,6 +22,7 @@ import {
 import { coverActive, handleCoverMessage } from './cover';
 import { importStyleExport, MAX_EXPORT_BYTES } from './style-store';
 import { autoSortContact } from './auto-sort';
+import { refreshClientSummary } from './client-summary';
 
 export interface InboundEvent {
   conversation_id: string;
@@ -166,8 +167,12 @@ export async function handleHermesInbound(
     return;
   }
 
-  // Work out who this is and file them, before anything is drafted.
+  // Work out who this is and file them, and bring their notes up to date, before anything is drafted.
   await autoSortContact(db, accountId, d.contact_id, d.conversation_id, {
+    operatorName: settings.operator_name,
+    timezone: settings.timezone,
+  });
+  await refreshClientSummary(db, accountId, d.contact_id, d.conversation_id, {
     operatorName: settings.operator_name,
     timezone: settings.timezone,
   });

@@ -3085,7 +3085,8 @@
       "agent": "Agente",
       "other": "Personal"
     },
-    "done": "Hecho"
+    "done": "Hecho",
+    "redraft": "Rehacer"
   },
   "Todo": {
     "title": "Pendientes",
@@ -3109,5 +3110,26 @@
     "copyGoogle": "Copiar enlace para Google Calendar",
     "copied": "Enlace copiado",
     "googleHow": "Google Calendar en un ordenador: Otros calendarios → + → Desde URL → pegar. Mantén este enlace privado: quien lo tenga puede ver tus pendientes."
+  },
+  "ClientNotes": {
+    "title": "Notas IA",
+    "refresh": "Actualizar notas",
+    "failed": "No se pudieron actualizar las notas.",
+    "empty": "Aún no hay notas. Se escriben a medida que avanza el chat, o toca actualizar.",
+    "updated": "Actualizado {when}",
+    "type": {
+      "owner": "Propietario",
+      "tenant": "Inquilino",
+      "buyer": "Comprador",
+      "investor": "Inversor",
+      "agent": "Agente",
+      "other": "Personal"
+    },
+    "temp": {
+      "hot": "Caliente",
+      "warm": "Tibio",
+      "nurture": "Seguimiento",
+      "cold": "Frío"
+    }
   }
 }

@@ -3085,7 +3085,8 @@
       "agent": "Agent",
       "other": "Personal"
     },
-    "done": "Done"
+    "done": "Done",
+    "redraft": "Redraft"
   },
   "Todo": {
     "title": "To-do",
@@ -3109,5 +3110,26 @@
     "copyGoogle": "Copy link for Google Calendar",
     "copied": "Link copied",
     "googleHow": "Google Calendar on a computer: Other calendars → + → From URL → paste. Keep this link private: anyone with it can see your to-dos."
+  },
+  "ClientNotes": {
+    "title": "AI notes",
+    "refresh": "Refresh notes",
+    "failed": "Couldn't refresh the notes.",
+    "empty": "No notes yet. They're written as the chat goes, or tap refresh.",
+    "updated": "Updated {when}",
+    "type": {
+      "owner": "Owner",
+      "tenant": "Tenant",
+      "buyer": "Buyer",
+      "investor": "Investor",
+      "agent": "Agent",
+      "other": "Personal"
+    },
+    "temp": {
+      "hot": "Hot",
+      "warm": "Warm",
+      "nurture": "Nurture",
+      "cold": "Cold"
+    }
   }
 }

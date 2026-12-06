@@ -43,6 +43,8 @@ export interface CoverPromptInput {
   today: string;
   brief: string | null;
   coverNotes: string | null;
+  /** The AI note-taker's running summary of this client. */
+  summary?: string | null;
   examples: Array<{ context: string | null; reply: string }>;
 }
 
@@ -57,6 +59,12 @@ export function buildCoverPrompt(x: CoverPromptInput): string {
     '- Short messages, warm and polite ("hope you\'re well", "please", "thanks"), light emoji (🙏🏼 🙌 👍), never long paragraphs.',
     '- One question at a time. Goes straight to facts: availability, furnished or not, price ("what\'s your 1 cheque price please?"), access for viewings, title deed and Emirates ID early.',
     '- Leads with demand and proof, only when the facts below support it. Uses real market feedback, not flattery. Confident and specific.',
+    '',
+    'READ THE WHOLE CHAT FIRST:',
+    '- The messages are the conversation so far, oldest first, and the client notes below summarise everything before that. Read all of it before writing.',
+    '- Reply to the conversation, not just the last message: answer anything they asked earlier that has not been answered yet, keep promises already made, and pick up where it left off.',
+    '- Never ask for something they already told you (building, unit, budget, dates, furnishing). Refer to details they gave when it helps ("for the 2BR in Burj Crown…").',
+    '- If several messages came in a row, answer them together in one natural reply.',
     '',
     'HARD RULES:',
     '- Never agree or negotiate price, rent, commission, exclusivity or an offer, and never accept or reject one. Say you\'ll check and come back shortly, and hand off.',
@@ -74,6 +82,9 @@ export function buildCoverPrompt(x: CoverPromptInput): string {
     '- callback: when Imran should follow up, using one of: {"kind":"tenant_leaving","leaveDate":"YYYY-MM-DD"} | {"kind":"renewed","tenancyEndDate"?:"YYYY-MM-DD"} | {"kind":"selling_later","saleDate":"YYYY-MM-DD"} | {"kind":"call_on","date":"YYYY-MM-DD","time"?:"HH:mm"} | {"kind":"tenancy_end","tenancyEndDate":"YYYY-MM-DD"} | {"kind":"no_clear_answer","temperature":"hot"|"warm"|"nurture"|"cold"}. Resolve relative dates against today. null if nothing to schedule.',
     '- timeline_note: one short line Imran can read at a glance, or null.',
     '- Set urgent true for: a hot lead ready to view or sign now, someone about to go with another agent, or anything time-critical today.',
+    '',
+    'CLIENT NOTES (from the note-taker, covering the whole history):',
+    x.summary ?? '(none yet)',
     '',
     'FACTS ABOUT THIS CONTACT:',
     x.brief ?? 'No record yet: treat them as a new enquiry and qualify gently.',
@@ -184,7 +195,7 @@ export async function handleCoverMessage(
   conversationId: string,
   contactId: string,
   incomingText: string,
-  opts: { pipelineOnly?: boolean } = {},
+  opts: { pipelineOnly?: boolean; draftOnly?: boolean } = {},
 ): Promise<void> {
   const { data: contact } = await db
     .from('contacts')
@@ -222,14 +233,17 @@ export async function handleCoverMessage(
     return;
   }
 
-  const [brief, history, examplesRes] = await Promise.all([
+  const [brief, history, examplesRes, summaryRes] = await Promise.all([
     loadContactBrief(db, accountId, contactId),
-    buildConversationContext(db, conversationId, 20),
+    buildConversationContext(db, conversationId, 60),
     db.from('style_examples').select('context, reply, is_opener').eq('account_id', accountId).order('sent_at', { ascending: false, nullsFirst: false }).limit(4000),
+    db.from('contacts').select('ai_summary').eq('account_id', accountId).eq('id', contactId).maybeSingle(),
   ]);
+  // Match his past replies against what they've said recently, not only the last line.
+  const recentTheirs = history.filter((m) => m.role === 'user').slice(-5).map((m) => m.content).join('\n');
   const examples = pickExamples(
     (examplesRes.data ?? []) as Array<{ context: string | null; reply: string; is_opener: boolean }>,
-    incomingText,
+    recentTheirs || incomingText,
     14,
   );
 
@@ -240,6 +254,7 @@ export async function handleCoverMessage(
       today: todayIn(s.timezone),
       brief: brief?.text ?? null,
       coverNotes: s.cover_notes,
+      summary: (summaryRes.data?.ai_summary as string | null | undefined) ?? null,
       examples,
     }),
     messages: history.length ? history : [{ role: 'user', content: incomingText }],
@@ -250,7 +265,7 @@ export async function handleCoverMessage(
   if (decision.reply) {
     const sending = await loadSendingSettings(db, accountId);
     // Only to tagged pipeline clients: never friends, family or untagged numbers.
-    if (sending.cover_send_enabled && coverActive(sending.cover_until) && contact.phone && PIPELINE_TYPES.has(contact.contact_type as string)) {
+    if (!opts.draftOnly && sending.cover_send_enabled && coverActive(sending.cover_until) && contact.phone && PIPELINE_TYPES.has(contact.contact_type as string)) {
       // Sending switched on and cover mode on: it goes out through the reader, at his pace.
       const at = await scheduleCoverReply(db, accountId, { contactId, conversationId, phone: contact.phone, text: decision.reply }, sending);
       // Also on the Send list, so nothing is missed if the reader is offline. Sending it closes this.
@@ -262,7 +277,7 @@ export async function handleCoverMessage(
         actor: 'assistant', action: 'cover.scheduled', record_type: 'conversation', record_id: conversationId,
         payload: { contact: label, said: incomingText.slice(0, 200), reply: decision.reply.slice(0, 300), send_after: at },
       });
-    } else if (isReadOnly()) {
+    } else if (opts.draftOnly || isReadOnly()) {
       // Read-only: never sent. Imran sends it from his phone off the Send list.
       await saveReplyDraft(db, accountId, {
         contactId, label, draft: decision.reply, urgent: decision.urgent,

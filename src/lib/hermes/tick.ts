@@ -9,11 +9,14 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { autoSortContact } from './auto-sort';
+import { refreshClientSummary } from './client-summary';
+import { PIPELINE_TYPES } from './cover';
 import { runFollowupSweep } from './followup';
 import { localMinutes } from './human-timing';
 import { todayIn } from './tasks';
 
-export const SORTS_PER_TICK = 8;
+export const SORTS_PER_TICK = 6;
+export const SUMMARIES_PER_TICK = 4;
 const SWEEP_FROM_MINUTES = 8 * 60;
 
 export interface TickResult {
@@ -45,6 +48,19 @@ export async function runTick(db: SupabaseClient, accountId: string, now = new D
   for (const row of backlog ?? []) {
     const r = await autoSortContact(db, accountId, row.contact_id as string, row.id as string, { operatorName, timezone });
     if (r !== 'skipped') sorted++;
+  }
+
+  // Notes for tagged clients who don't have any yet.
+  const { data: noNotes } = await db
+    .from('conversations')
+    .select('id, contact_id, contact:contacts!inner(contact_type, ai_summary)')
+    .eq('account_id', accountId)
+    .is('contact.ai_summary', null)
+    .in('contact.contact_type', [...PIPELINE_TYPES])
+    .order('last_message_at', { ascending: false, nullsFirst: false })
+    .limit(SUMMARIES_PER_TICK);
+  for (const row of noNotes ?? []) {
+    await refreshClientSummary(db, accountId, row.contact_id as string, row.id as string, { operatorName, timezone });
   }
 
   // Daily follow-up sweep, once, from 8am his time.
