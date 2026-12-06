@@ -8,7 +8,7 @@ Links to your WhatsApp like WhatsApp Desktop and forwards to the CRM:
 ## It only reads
 
 - Every sending method is disabled when it starts, so this process cannot send a message, mark a chat read, show you online or typing, or change a chat.
-- It never downloads chat history or media, and never looks up profiles. It only takes messages from the last 15 minutes.
+- It lets WhatsApp do its normal sync when linking, like any desktop app, but forwards nothing from it: only new messages from the last 15 minutes. It never downloads media or looks up profiles.
 - It appears as one device ("WhatsApp on Mac") and stays the same device. If you log it out from your phone, or another session replaces it, it **stops** rather than re-linking.
 - After a network drop it reconnects slowly, backing off up to 10 minutes.
 - `IGNORE_PHONES` keeps chosen numbers (family, friends) out of the CRM entirely.

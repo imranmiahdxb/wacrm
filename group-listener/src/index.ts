@@ -11,7 +11,8 @@
 // ever reading:
 //   - it can't send: every sending method is disabled at start-up;
 //   - it never marks chats as read, never shows "online" or "typing",
-//     never downloads history or media, never looks up profiles;
+//     never downloads media or looks up profiles, and ignores the
+//     history WhatsApp syncs on linking (it only forwards new messages);
 //   - one stable device; if WhatsApp logs it out or another session
 //     replaces it, it stops instead of re-linking or fighting;
 //   - reconnects slowly (backing off up to 10 minutes), so a network
@@ -118,7 +119,6 @@ async function start(): Promise<void> {
     browser: Browsers.macOS('Desktop'),
     markOnlineOnConnect: false,
     syncFullHistory: false,
-    shouldSyncHistoryMessage: () => false,
     generateHighQualityLinkPreview: false,
   });
 
