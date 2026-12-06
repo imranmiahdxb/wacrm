@@ -16,7 +16,7 @@ import { claimDueReplies, recordReplyResult } from '@/lib/hermes/reply-outbox';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function POST(request: Request) {
-  const secret = process.env.HERMES_GROUPS_SECRET;
+  const secret = process.env.HERMES_GROUPS_SECRET?.trim();
   if (!secret || secret.length < 32) return NextResponse.json({ error: 'not configured' }, { status: 503 });
   const raw = await request.text();
   if (raw.length > 20_000) return NextResponse.json({ error: 'too large' }, { status: 413 });
