@@ -3047,7 +3047,8 @@
     "section": {
       "replies": "답장",
       "followups": "후속 연락",
-      "prospecting": "영업: 종료된 임대 및 소개"
+      "prospecting": "영업: 종료된 임대 및 소개",
+      "needsYou": "확인 필요"
     },
     "urgent": "긴급",
     "open": "WhatsApp에서 열기",
@@ -3073,6 +3074,15 @@
       "waiting": "전송 대기 중",
       "cancel": "이 답장 취소",
       "saveFailed": "저장하지 못했습니다. 다시 시도하세요."
-    }
+    },
+    "who": {
+      "owner": "집주인",
+      "tenant": "세입자",
+      "buyer": "구매자",
+      "investor": "투자자",
+      "agent": "중개인",
+      "other": "개인"
+    },
+    "done": "완료"
   }
 }

@@ -21,6 +21,7 @@ import {
 } from './assistant';
 import { coverActive, handleCoverMessage } from './cover';
 import { importStyleExport, MAX_EXPORT_BYTES } from './style-store';
+import { autoSortContact } from './auto-sort';
 
 export interface InboundEvent {
   conversation_id: string;
@@ -164,6 +165,12 @@ export async function handleHermesInbound(
     }
     return;
   }
+
+  // Work out who this is and file them, before anything is drafted.
+  await autoSortContact(db, accountId, d.contact_id, d.conversation_id, {
+    operatorName: settings.operator_name,
+    timezone: settings.timezone,
+  });
 
   if (d.content_type === 'text' && d.text?.trim()) {
     const covering = coverActive(settings.cover_until);

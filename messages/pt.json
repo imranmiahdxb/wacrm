@@ -3047,7 +3047,8 @@
     "section": {
       "replies": "Respostas",
       "followups": "Acompanhamentos",
-      "prospecting": "Prospecção: contratos encerrados e indicações"
+      "prospecting": "Prospecção: contratos encerrados e indicações",
+      "needsYou": "Precisa de você"
     },
     "urgent": "Urgente",
     "open": "Abrir no WhatsApp",
@@ -3073,6 +3074,15 @@
       "waiting": "Aguardando envio",
       "cancel": "Cancelar esta resposta",
       "saveFailed": "Não foi possível salvar. Tente novamente."
-    }
+    },
+    "who": {
+      "owner": "Proprietário",
+      "tenant": "Inquilino",
+      "buyer": "Comprador",
+      "investor": "Investidor",
+      "agent": "Corretor",
+      "other": "Pessoal"
+    },
+    "done": "Feito"
   }
 }

@@ -3047,7 +3047,8 @@
     "section": {
       "replies": "Replies",
       "followups": "Follow-ups",
-      "prospecting": "Prospecting: ended leases and referrals"
+      "prospecting": "Prospecting: ended leases and referrals",
+      "needsYou": "Needs you"
     },
     "urgent": "Urgent",
     "open": "Open in WhatsApp",
@@ -3073,6 +3074,15 @@
       "waiting": "Waiting to send",
       "cancel": "Cancel this reply",
       "saveFailed": "Couldn't save. Try again."
-    }
+    },
+    "who": {
+      "owner": "Owner",
+      "tenant": "Tenant",
+      "buyer": "Buyer",
+      "investor": "Investor",
+      "agent": "Agent",
+      "other": "Personal"
+    },
+    "done": "Done"
   }
 }

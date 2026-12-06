@@ -13,10 +13,16 @@ import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Check, Clock, Loader2, MessageCircle, Send, X } from 'lucide-react';
-import { buildSendList, waLink, type SendItem, type SendListRow } from '@/lib/hermes/send-list';
+import {
+  buildSendList,
+  waLink,
+  type SendItem,
+  type SendListRow,
+} from '@/lib/hermes/send-list';
 import { CoverControls } from '@/components/hermes/cover-controls';
 
-const SECTIONS = ['replies', 'followups', 'prospecting'] as const;
+const SECTIONS = ['needsYou', 'replies', 'followups', 'prospecting'] as const;
+const WHO = ['owner', 'tenant', 'buyer', 'investor', 'agent', 'other'] as const;
 type Section = (typeof SECTIONS)[number];
 
 const SELECT =
@@ -40,7 +46,7 @@ export default function SendListPage() {
         .from('tasks')
         .select(SELECT)
         .eq('status', 'open')
-        .in('type', ['whatsapp', 'chase', 'call'])
+        .in('type', ['whatsapp', 'chase', 'call', 'approval'])
         .lte('due_at', new Date(Date.now() + 86400000).toISOString())
         .order('priority', { ascending: true })
         .order('due_at', { ascending: true })
@@ -57,22 +63,37 @@ export default function SendListPage() {
     return () => clearTimeout(id);
   }, [load]);
 
-  const list = useMemo(() => buildSendList(rows, new Date(), operatorName), [rows, operatorName]);
+  const list = useMemo(
+    () => buildSendList(rows, new Date(), operatorName),
+    [rows, operatorName]
+  );
 
   const textOf = (item: SendItem) => edits[item.taskId] ?? item.draft;
 
-  async function finish(item: SendItem, action: 'sent' | 'skip' | 'not_interested') {
+  async function finish(
+    item: SendItem,
+    action: 'sent' | 'skip' | 'not_interested'
+  ) {
     setBusy(item.taskId);
     const now = new Date();
     let error: { message: string } | null = null;
     if (action === 'sent') {
       ({ error } = await supabase
         .from('tasks')
-        .update({ status: 'done', completed_at: now.toISOString(), sent_by_hand_at: now.toISOString(), draft_message: textOf(item) })
+        .update({
+          status: 'done',
+          completed_at: now.toISOString(),
+          sent_by_hand_at: now.toISOString(),
+          draft_message: textOf(item),
+        })
         .eq('id', item.taskId));
       if (!error) {
         // He sent it himself: nothing automatic goes to this person.
-        await supabase.from('reply_outbox').update({ status: 'cancelled', error: 'sent by hand' }).eq('contact_id', item.contactId).eq('status', 'scheduled');
+        await supabase
+          .from('reply_outbox')
+          .update({ status: 'cancelled', error: 'sent by hand' })
+          .eq('contact_id', item.contactId)
+          .eq('status', 'scheduled');
         // If they don't answer, it comes back in 3 days.
         await supabase.from('tasks').insert({
           account_id: item.accountId,
@@ -91,10 +112,20 @@ export default function SendListPage() {
         .update({ due_at: new Date(now.getTime() + 86400000).toISOString() })
         .eq('id', item.taskId));
     } else {
-      ({ error } = await supabase.from('tasks').update({ status: 'cancelled', completed_at: now.toISOString() }).eq('id', item.taskId));
+      ({ error } = await supabase
+        .from('tasks')
+        .update({ status: 'cancelled', completed_at: now.toISOString() })
+        .eq('id', item.taskId));
       if (!error) {
-        await supabase.from('contacts').update({ do_not_contact: true }).eq('id', item.contactId);
-        await supabase.from('reply_outbox').update({ status: 'cancelled', error: 'not interested' }).eq('contact_id', item.contactId).eq('status', 'scheduled');
+        await supabase
+          .from('contacts')
+          .update({ do_not_contact: true })
+          .eq('id', item.contactId);
+        await supabase
+          .from('reply_outbox')
+          .update({ status: 'cancelled', error: 'not interested' })
+          .eq('contact_id', item.contactId)
+          .eq('status', 'scheduled');
       }
     }
     setBusy(null);
@@ -105,21 +136,55 @@ export default function SendListPage() {
     setRows((r) => r.filter((x) => x.id !== item.taskId));
   }
 
-  const total = list.replies.length + list.followups.length + list.prospecting.length;
+  async function answerWho(item: SendItem, type: (typeof WHO)[number]) {
+    setBusy(item.taskId);
+    const now = new Date().toISOString();
+    const { error } = await supabase
+      .from('contacts')
+      .update({ contact_type: type })
+      .eq('id', item.contactId);
+    if (!error)
+      await supabase
+        .from('tasks')
+        .update({ status: 'done', completed_at: now })
+        .eq('id', item.taskId);
+    setBusy(null);
+    if (error) {
+      toast.error(t('failed'));
+      return;
+    }
+    setRows((r) => r.filter((x) => x.id !== item.taskId));
+  }
+
+  async function markDone(item: SendItem) {
+    setBusy(item.taskId);
+    await supabase
+      .from('tasks')
+      .update({ status: 'done', completed_at: new Date().toISOString() })
+      .eq('id', item.taskId);
+    setBusy(null);
+    setRows((r) => r.filter((x) => x.id !== item.taskId));
+  }
+
+  const total =
+    list.needsYou.length +
+    list.replies.length +
+    list.followups.length +
+    list.prospecting.length;
 
   return (
     <div className="space-y-6 p-4 sm:p-6">
       <div>
         <h1 className="text-xl font-semibold">{t('title')}</h1>
-        <p className="text-sm text-muted-foreground">{t('subtitle')}</p>
+        <p className="text-muted-foreground text-sm">{t('subtitle')}</p>
       </div>
 
       <CoverControls />
 
       {loading ? (
-        <Loader2 className="mx-auto mt-10 h-5 w-5 animate-spin text-muted-foreground" />
+        <Loader2 className="text-muted-foreground mx-auto mt-10 h-5 w-5 animate-spin" />
       ) : total === 0 ? (
-        <div className="rounded-md border p-10 text-center text-muted-foreground">
+        <div className="text-muted-foreground rounded-md border p-10 text-center">
           <Send className="mx-auto mb-2 h-6 w-6" />
           {t('empty')}
         </div>
@@ -128,7 +193,10 @@ export default function SendListPage() {
           list[section].length === 0 ? null : (
             <section key={section} className="space-y-3">
               <h2 className="font-medium">
-                {t(`section.${section}`)} <span className="text-muted-foreground">({list[section].length})</span>
+                {t(`section.${section}`)}{' '}
+                <span className="text-muted-foreground">
+                  ({list[section].length})
+                </span>
               </h2>
               <ul className="space-y-3">
                 {list[section].map((item) => (
@@ -141,39 +209,95 @@ export default function SendListPage() {
                         </span>
                       )}
                     </div>
-                    <div className="text-sm text-muted-foreground">{item.why}</div>
-                    <textarea
-                      className="mt-2 w-full rounded-md border bg-background p-2 text-sm"
-                      rows={3}
-                      value={textOf(item)}
-                      onChange={(e) => setEdits((m) => ({ ...m, [item.taskId]: e.target.value }))}
-                    />
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      <a
-                        href={waLink(item.phone, textOf(item))}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex h-8 items-center gap-1 rounded-md bg-primary px-3 text-sm text-primary-foreground hover:opacity-90"
-                      >
-                        <MessageCircle className="h-3.5 w-3.5" /> {t('open')}
-                      </a>
-                      <Button size="sm" variant="outline" disabled={busy === item.taskId} onClick={() => void finish(item, 'sent')}>
-                        <Check className="mr-1 h-3.5 w-3.5" /> {t('sent')}
-                      </Button>
-                      <Button size="sm" variant="ghost" disabled={busy === item.taskId} onClick={() => void finish(item, 'skip')}>
-                        <Clock className="mr-1 h-3.5 w-3.5" /> {t('tomorrow')}
-                      </Button>
-                      {section === 'prospecting' && (
-                        <Button size="sm" variant="ghost" disabled={busy === item.taskId} onClick={() => void finish(item, 'not_interested')}>
-                          <X className="mr-1 h-3.5 w-3.5" /> {t('notInterested')}
-                        </Button>
-                      )}
+                    <div className="text-muted-foreground text-sm">
+                      {item.why}
                     </div>
+                    {section === 'needsYou' ? (
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {item.whoIs ? (
+                          WHO.map((w) => (
+                            <Button
+                              key={w}
+                              size="sm"
+                              variant="outline"
+                              disabled={busy === item.taskId}
+                              onClick={() => void answerWho(item, w)}
+                            >
+                              {t(`who.${w}`)}
+                            </Button>
+                          ))
+                        ) : (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={busy === item.taskId}
+                            onClick={() => void markDone(item)}
+                          >
+                            <Check className="mr-1 h-3.5 w-3.5" /> {t('done')}
+                          </Button>
+                        )}
+                      </div>
+                    ) : (
+                      <>
+                        <textarea
+                          className="bg-background mt-2 w-full rounded-md border p-2 text-sm"
+                          rows={3}
+                          value={textOf(item)}
+                          onChange={(e) =>
+                            setEdits((m) => ({
+                              ...m,
+                              [item.taskId]: e.target.value,
+                            }))
+                          }
+                        />
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          <a
+                            href={waLink(item.phone, textOf(item))}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="bg-primary text-primary-foreground inline-flex h-8 items-center gap-1 rounded-md px-3 text-sm hover:opacity-90"
+                          >
+                            <MessageCircle className="h-3.5 w-3.5" />{' '}
+                            {t('open')}
+                          </a>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={busy === item.taskId}
+                            onClick={() => void finish(item, 'sent')}
+                          >
+                            <Check className="mr-1 h-3.5 w-3.5" /> {t('sent')}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={busy === item.taskId}
+                            onClick={() => void finish(item, 'skip')}
+                          >
+                            <Clock className="mr-1 h-3.5 w-3.5" />{' '}
+                            {t('tomorrow')}
+                          </Button>
+                          {section === 'prospecting' && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              disabled={busy === item.taskId}
+                              onClick={() =>
+                                void finish(item, 'not_interested')
+                              }
+                            >
+                              <X className="mr-1 h-3.5 w-3.5" />{' '}
+                              {t('notInterested')}
+                            </Button>
+                          )}
+                        </div>
+                      </>
+                    )}
                   </li>
                 ))}
               </ul>
             </section>
-          ),
+          )
         )
       )}
     </div>

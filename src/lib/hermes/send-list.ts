@@ -41,9 +41,12 @@ export interface SendItem {
   draft: string;
   priority: number;
   waLink: string;
+  /** Needs-you items: a question about who someone is. */
+  whoIs: boolean;
 }
 
 export interface SendList {
+  needsYou: SendItem[];
   replies: SendItem[];
   followups: SendItem[];
   prospecting: SendItem[];
@@ -106,12 +109,22 @@ export function prospectDraft(
 }
 
 export function buildSendList(rows: SendListRow[], today = new Date(), operatorName = 'Imran'): SendList {
-  const out: SendList = { replies: [], followups: [], prospecting: [] };
+  const out: SendList = { needsYou: [], replies: [], followups: [], prospecting: [] };
   const seen = new Set<string>();
   const sorted = [...rows].sort((a, b) => a.priority - b.priority || Date.parse(a.due_at) - Date.parse(b.due_at));
   for (const r of sorted) {
     const c = r.contact;
     if (!c?.phone || c.do_not_contact) continue;
+    if (r.type === 'approval' && r.source === 'assistant') {
+      if (seen.has(`q:${r.id}`)) continue;
+      seen.add(`q:${r.id}`);
+      out.needsYou.push({
+        taskId: r.id, accountId: r.account_id ?? null, contactId: c.id, name: c.name ?? c.phone, phone: c.phone,
+        why: r.reason ?? r.title, draft: r.draft_message ?? '', priority: r.priority,
+        waLink: waLink(c.phone, r.draft_message ?? ''), whoIs: r.title.startsWith('Who is'),
+      });
+      continue;
+    }
     const isReply = r.source === 'assistant' && r.type === 'whatsapp' && Boolean(r.draft_message);
     const isFollowup = r.type === 'chase' && Boolean(r.draft_message);
     const isProspect = r.type === 'call' && (tenancyInWindow(r.unit?.tenancy_end_date, today) || isReferral(c));
@@ -131,6 +144,7 @@ export function buildSendList(rows: SendListRow[], today = new Date(), operatorN
       draft,
       priority: r.priority,
       waLink: waLink(c.phone, draft),
+      whoIs: false,
     };
     (isReply ? out.replies : isFollowup ? out.followups : out.prospecting).push(item);
   }
