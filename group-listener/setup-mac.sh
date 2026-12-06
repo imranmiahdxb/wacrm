@@ -10,11 +10,14 @@
 # HERMES_GROUPS_SECRET), starts the reader in the background with pm2,
 # and opens a QR code to scan in WhatsApp → Linked devices.
 # Running it again updates the code and keeps your settings and link.
+# Add "relink" as a third argument to link again from scratch (needed
+# once to pull in your full chat history).
 # ============================================================
 set -euo pipefail
 
 ACCOUNT_ID="${1:-}"
 PHONE="$(printf '%s' "${2:-}" | tr -cd '0-9')"
+RELINK="${3:-}"
 DIR="$HOME/hermes-reader"
 CRM_URL="https://hermes-crm-seven.vercel.app"
 
@@ -72,7 +75,11 @@ echo "→ Starting the reader in the background…"
 npx --yes pm2 delete hermes-reader >/dev/null 2>&1 || true
 npx --yes pm2 flush hermes-reader >/dev/null 2>&1 || true
 rm -f pairing-code.txt qr.png qr.html
-# Not linked yet: start from a clean slate, so a failed earlier attempt can't get in the way.
+# Not linked yet (or asked to relink): start from a clean slate.
+if [ "$RELINK" = "relink" ]; then
+  echo "→ Relinking: remove the old 'Mac OS' entry in WhatsApp → Linked devices, then scan the new code."
+  rm -rf auth history-pending.jsonl history-uploading.jsonl
+fi
 if [ ! -f auth/creds.json ] || ! grep -q '"registered":true' auth/creds.json 2>/dev/null; then
   rm -rf auth
 fi
