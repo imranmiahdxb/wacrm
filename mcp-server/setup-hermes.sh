@@ -69,16 +69,22 @@ if grep -q 'hermes-crm-mcp/dist/index.js' "$CONFIG"; then
 else
   cp "$CONFIG" "$CONFIG.bak-$(date +%Y%m%d%H%M%S)"
   BLOCK="  crm:
-    command: \"node\"
-    args: [\"$DIR/dist/index.js\"]
+    command: node
+    args:
+      - $DIR/dist/index.js
     env:
-      WACRM_BASE_URL: \"\${WACRM_BASE_URL}\"
-      WACRM_API_KEY: \"\${WACRM_API_KEY}\"
-      WACRM_ENABLE_WRITES: \"true\"
-    timeout: 60"
+      WACRM_BASE_URL: \${WACRM_BASE_URL}
+      WACRM_API_KEY: \${WACRM_API_KEY}
+      WACRM_ENABLE_WRITES: 'true'
+    timeout: 60
+    enabled: true"
   if grep -q '^mcp_servers:' "$CONFIG"; then
-    # Insert right under the existing mcp_servers: line.
-    awk -v block="$BLOCK" '{print} /^mcp_servers:/ && !done {print block; done=1}' "$CONFIG" > "$CONFIG.tmp" && mv "$CONFIG.tmp" "$CONFIG"
+    # Insert right under the existing mcp_servers: line. (macOS awk can't
+    # take a multi-line -v value, so read the block from a file instead.)
+    printf '%s\n' "$BLOCK" > "$CONFIG.block"
+    awk -v bf="$CONFIG.block" '{print} /^mcp_servers:/ && !done {while ((getline l < bf) > 0) print l; done=1}' "$CONFIG" > "$CONFIG.tmp"
+    if grep -q 'hermes-crm-mcp/dist/index.js' "$CONFIG.tmp"; then mv "$CONFIG.tmp" "$CONFIG"; else rm -f "$CONFIG.tmp" "$CONFIG.block"; echo "Couldn't add the connector to $CONFIG. Nothing was changed."; exit 1; fi
+    rm -f "$CONFIG.block"
   else
     printf '\nmcp_servers:\n%s\n' "$BLOCK" >> "$CONFIG"
   fi
@@ -86,5 +92,5 @@ else
 fi
 
 echo
-echo "Done. In Hermes, send /reload-mcp (or restart Hermes)."
+echo "Done. Restart Hermes (quit and reopen the app, or send /reload-mcp in the terminal version)."
 echo "Then try: \"What's my next action in the CRM?\" or \"Give me the notes on <client>\"."
