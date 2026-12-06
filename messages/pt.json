@@ -3114,7 +3114,23 @@
     "googleHow": "Google Agenda no computador: Outras agendas → + → Do URL → colar. Mantenha este link privado: quem tiver o link vê suas tarefas.",
     "calendarLink": "Conecte o Google Agenda ou veja sua semana na página Calendário.",
     "openCalendar": "Abrir calendário",
-    "otherCalendars": "Usa o Calendário do iPhone ou Mac?"
+    "otherCalendars": "Usa o Calendário do iPhone ou Mac?",
+    "section": {
+      "attention": "Precisa de atenção",
+      "week": "Esta semana",
+      "later": "Mais tarde"
+    },
+    "attention": {
+      "needs_you": "Precisa de você",
+      "overdue": "Atrasado",
+      "today": "Hoje",
+      "week": "Esta semana",
+      "later": "Mais tarde"
+    },
+    "nextStep": "Próximo passo:",
+    "openChat": "Abrir conversa",
+    "whatsapp": "WhatsApp",
+    "allDone": "Tudo feito"
   },
   "ClientNotes": {
     "title": "Notas da IA",

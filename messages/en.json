@@ -3114,7 +3114,23 @@
     "googleHow": "Google Calendar on a computer: Other calendars → + → From URL → paste. Keep this link private: anyone with it can see your to-dos.",
     "calendarLink": "Connect Google Calendar or see your week on the Calendar page.",
     "openCalendar": "Open Calendar",
-    "otherCalendars": "Using iPhone or Mac Calendar instead?"
+    "otherCalendars": "Using iPhone or Mac Calendar instead?",
+    "section": {
+      "attention": "Needs attention",
+      "week": "This week",
+      "later": "Later"
+    },
+    "attention": {
+      "needs_you": "Needs you",
+      "overdue": "Overdue",
+      "today": "Today",
+      "week": "This week",
+      "later": "Later"
+    },
+    "nextStep": "Next step:",
+    "openChat": "Open chat",
+    "whatsapp": "WhatsApp",
+    "allDone": "All done"
   },
   "ClientNotes": {
     "title": "AI notes",

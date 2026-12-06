@@ -101,7 +101,8 @@ Return ONLY JSON, no markdown:
  "wants_other_options":true if they asked about or are open to other properties than the one they enquired about,
  "viewings":[{"date":"YYYY-MM-DD","time":"HH:mm" or null,"place":"building and unit, or what is being viewed","status":"proposed"|"confirmed"|"cancelled"|"done"}]}
 
-Viewings: list every viewing discussed, latest state only, one entry per viewing (if a viewing was moved, give only the new date). "confirmed" means both sides agreed a day; "proposed" means suggested but not agreed. Work out real dates from words like "tomorrow" or "Saturday" using the message's date. Times are Dubai time, 24h.
+Viewings: "place" is the building and unit number (e.g. "Burj Crown 2304"); if the unit isn't named in the chat, use the building or the listing they enquired about. Never write "this unit" or "the place".
+List every viewing discussed, latest state only, one entry per viewing (if a viewing was moved, give only the new date). "confirmed" means both sides agreed a day; "proposed" means suggested but not agreed. Work out real dates from words like "tomorrow" or "Saturday" using the message's date. Times are Dubai time, 24h.
 Only what the chat says. Never invent numbers, names, dates or units. Use [] and null when unknown.`;
 }
 
@@ -255,6 +256,10 @@ export async function analyzeLead(
     });
     const info = parseLeadInfo(result.text, links);
     if (!info) return null;
+    // Vague places ("this unit") get the listing they enquired about instead.
+    for (const v of info.viewings) {
+      if (/^(this|the|that)\b|^(unit|property|apartment|flat|place)$/i.test(v.place.trim())) v.place = info.enquired_about ?? (info.buildings[0] ? info.buildings[0] : 'the property');
+    }
 
     await db.from('contacts').update({
       lead_info: info, lead_info_at: now.toISOString(), lead_info_messages: count ?? 0, lead_check_needed: false,

@@ -3114,7 +3114,23 @@
     "googleHow": "Google Calendar en un ordenador: Otros calendarios → + → Desde URL → pegar. Mantén este enlace privado: quien lo tenga puede ver tus pendientes.",
     "calendarLink": "Conecta Google Calendar o mira tu semana en la página Calendario.",
     "openCalendar": "Abrir calendario",
-    "otherCalendars": "¿Usas el Calendario de iPhone o Mac?"
+    "otherCalendars": "¿Usas el Calendario de iPhone o Mac?",
+    "section": {
+      "attention": "Requiere atención",
+      "week": "Esta semana",
+      "later": "Más tarde"
+    },
+    "attention": {
+      "needs_you": "Te necesita",
+      "overdue": "Vencido",
+      "today": "Hoy",
+      "week": "Esta semana",
+      "later": "Más tarde"
+    },
+    "nextStep": "Siguiente paso:",
+    "openChat": "Abrir chat",
+    "whatsapp": "WhatsApp",
+    "allDone": "Todo hecho"
   },
   "ClientNotes": {
     "title": "Notas IA",

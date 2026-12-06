@@ -247,7 +247,7 @@ export async function handleCoverMessage(
     14,
   );
 
-  const result = await generateReply({
+  const ask = () => generateReply({
     config,
     systemPrompt: buildCoverPrompt({
       operatorName: s.operator_name,
@@ -259,7 +259,16 @@ export async function handleCoverMessage(
     }),
     messages: history.length ? history : [{ role: 'user', content: incomingText }],
   });
-  const decision = parseCoverDecision(result.text);
+  let decision = parseCoverDecision((await ask()).text);
+  // A garbled answer is the AI's problem, not Imran's: try once more, then let it go quietly.
+  if (decision === UNREADABLE) decision = parseCoverDecision((await ask()).text);
+  if (decision === UNREADABLE) {
+    await logActivity(db, accountId, {
+      actor: 'assistant', action: 'cover.unreadable', record_type: 'conversation', record_id: conversationId,
+      payload: { contact: contact.name ?? contact.phone }, result: 'error',
+    });
+    return;
+  }
 
   const label = contact.name ?? contact.phone;
   if (decision.reply) {
@@ -319,12 +328,18 @@ export async function handleCoverMessage(
       actor: 'assistant', action: 'cover.handoff', record_type: 'conversation', record_id: conversationId,
       payload: { contact: contact.name ?? contact.phone, reason: decision.handoff_reason, last_message: incomingText.slice(0, 200) },
     });
-    await db.from('tasks').insert({
-      account_id: accountId, contact_id: contactId, type: 'approval', priority: 1, source: 'assistant',
+    // One "needs you" per person: a newer question updates it instead of stacking another.
+    const needsYou = {
       title: `Reply to ${contact.name ?? contact.phone}: ${decision.handoff_reason ?? 'needs you'}`,
       reason: `They said: ${incomingText.slice(0, 200)}`,
       due_at: new Date().toISOString(),
-    });
+      priority: 1,
+    };
+    const { data: openAsk } = await db.from('tasks').select('id')
+      .eq('account_id', accountId).eq('contact_id', contactId).eq('type', 'approval').eq('source', 'assistant').eq('status', 'open')
+      .like('title', 'Reply to%').limit(1).maybeSingle();
+    if (openAsk) await db.from('tasks').update(needsYou).eq('id', openAsk.id);
+    else await db.from('tasks').insert({ account_id: accountId, contact_id: contactId, type: 'approval', source: 'assistant', ...needsYou });
     if (decision.urgent) {
       await notifyOperator(db, accountId, s, `Urgent: ${contact.name ?? contact.phone} needs you. ${decision.handoff_reason ?? ''}\n"${incomingText.slice(0, 200)}"`);
     }

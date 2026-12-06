@@ -18,7 +18,8 @@ import { generateReply } from '@/lib/ai/generate';
 import { buildConversationContext } from '@/lib/ai/context';
 import { computeCallback, humanDate } from './callbacks';
 import { validCallback } from './notes-extract';
-import { localToUtcIso, logActivity, todayIn } from './tasks';
+import { logActivity, todayIn } from './tasks';
+import { scheduleFollowUp } from './cover';
 
 export const SORT_TYPES = ['owner', 'tenant', 'buyer', 'investor', 'agent', 'personal'] as const;
 export type SortType = (typeof SORT_TYPES)[number];
@@ -201,12 +202,8 @@ export async function autoSortContact(
       if (d.type !== 'personal' && d.type !== 'agent') {
         await linkUnits(db, accountId, contactId, d.type, d.units);
         if (d.callback) {
-          const cb = computeCallback(d.callback, today);
-          await db.from('tasks').insert({
-            account_id: accountId, contact_id: contactId, type: 'callback', source: 'assistant', priority: d.temperature === 'hot' ? 1 : 2,
-            title: `Follow up ${label}`, reason: `${cb.reason}${d.timeline ? ` (they said: ${d.timeline})` : ''}`,
-            due_at: localToUtcIso(cb.date, cb.time, opts.timezone),
-          });
+          // One follow-up per person: moves the existing one instead of adding another.
+          await scheduleFollowUp(db, accountId, contactId, label, d.callback, d.timeline ? `They said: ${d.timeline}` : null);
         }
       }
       await logActivity(db, accountId, {
