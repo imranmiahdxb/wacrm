@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { ShieldCheck, X } from 'lucide-react';
+import { endOfReplyDay } from '@/lib/hermes/cover-state';
 
 interface Settings {
   account_id: string;
@@ -30,17 +31,6 @@ interface Waiting {
   text: string;
   send_after: string;
   contact: { name: string | null; phone: string } | null;
-}
-
-function endOfDay(tz: string, end: string): Date {
-  // Today at the end of his reply hours, in his time zone.
-  const now = new Date();
-  const local = new Date(now.toLocaleString('en-US', { timeZone: tz }));
-  const [h, m] = end.split(':').map(Number);
-  const target = new Date(local);
-  target.setHours(h || 22, m || 0, 0, 0);
-  const diff = target.getTime() - local.getTime();
-  return new Date(now.getTime() + Math.max(diff, 3600_000));
 }
 
 export function CoverControls() {
@@ -127,7 +117,7 @@ export function CoverControls() {
             <Button size="sm" variant="outline" disabled={saving} onClick={() => void save({ cover_until: new Date(Date.now() + 3 * 3600_000).toISOString(), cover_started_at: new Date().toISOString() })}>
               {t('for3h')}
             </Button>
-            <Button size="sm" variant="outline" disabled={saving} onClick={() => void save({ cover_until: endOfDay(s.timezone, s.reply_hours_end).toISOString(), cover_started_at: new Date().toISOString() })}>
+            <Button size="sm" variant="outline" disabled={saving} onClick={() => void save({ cover_until: endOfReplyDay(s.timezone, s.reply_hours_end).toISOString(), cover_started_at: new Date().toISOString() })}>
               {t('today')}
             </Button>
           </>

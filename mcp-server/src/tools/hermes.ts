@@ -3,7 +3,9 @@
 //
 // Reads (always on): get_next_action, get_contact_brief, list_tasks.
 // Writes (WACRM_ENABLE_WRITES): log_call_notes, create_task,
-// update_task. None of these send a WhatsApp message.
+// update_task, set_cover_mode, refresh_client_notes, redraft_reply,
+// send_draft. send_draft (and send_message) send as Imran through
+// his Mac reader, under the CRM's number-safety rules.
 // ============================================================
 
 import { z } from 'zod';
@@ -139,5 +141,92 @@ export function registerHermesWriteTools(server: McpServer, client: WacrmClient)
       annotations: { title: 'Update task', readOnlyHint: false, openWorldHint: true },
     },
     handle(async ({ task_id, ...body }) => jsonResult(await client.updateTask(task_id, body))),
+  );
+}
+
+export function registerHermesControlTools(server: McpServer, client: WacrmClient): void {
+  server.registerTool(
+    'get_assistant_status',
+    {
+      title: 'Assistant status',
+      description:
+        "Is cover mode on and until when, may cover mode reply on its own, are reply drafts on, is Imran's Mac reader online (needed for any sending), his reply hours, and the replies waiting to go out.",
+      inputSchema: {},
+      annotations: { ...READ_ONLY, title: 'Assistant status' },
+    },
+    handle(async () => jsonResult(await client.assistantStatus())),
+  );
+
+  server.registerTool(
+    'get_send_list',
+    {
+      title: 'Send list',
+      description:
+        'The Send list: questions the CRM has for Imran (e.g. "Who is X?"), WhatsApp reply drafts, follow-ups and prospecting (ended leases and referrals), each with contact, reason and draft text. Work through it with him, or send drafts he approves with send_draft.',
+      inputSchema: {},
+      annotations: { ...READ_ONLY, title: 'Send list' },
+    },
+    handle(async () => jsonResult(await client.sendList())),
+  );
+
+  server.registerTool(
+    'set_cover_mode',
+    {
+      title: 'Cover mode and sending switch',
+      description:
+        'Turn cover mode on ("today", or a number of minutes) or "off"; flip whether cover mode may reply on its own at his human pace (cover_can_send); turn reply drafts on or off; or cancel cover replies not sent yet (cancel_waiting). Only change what Imran asked for.',
+      inputSchema: {
+        cover: z.union([z.enum(['off', 'today']), z.number().int().min(15).max(1440)]).optional()
+          .describe('"off", "today" (until the end of his reply hours) or minutes, e.g. 60.'),
+        cover_can_send: z.boolean().optional().describe('true = cover mode replies on its own; false = drafts only.'),
+        draft_replies: z.boolean().optional().describe('Draft replies to pipeline clients when not covering.'),
+        cancel_waiting: z.boolean().optional().describe('Cancel cover replies that have not been sent yet.'),
+      },
+      annotations: { title: 'Cover mode and sending switch', readOnlyHint: false, openWorldHint: true },
+    },
+    handle(async (args) => jsonResult(await client.updateAssistant(args))),
+  );
+
+  server.registerTool(
+    'refresh_client_notes',
+    {
+      title: 'Refresh client notes',
+      description: "Rewrite a client's AI notes (who, property, wants, price, timeline, agreed, open points, next step) from the whole WhatsApp chat now.",
+      inputSchema: { contact_id: z.string().describe('Contact id (UUID).') },
+      annotations: { title: 'Refresh client notes', readOnlyHint: false, openWorldHint: true },
+    },
+    handle(async ({ contact_id }) => jsonResult(await client.refreshNotes(contact_id))),
+  );
+
+  server.registerTool(
+    'redraft_reply',
+    {
+      title: 'Redraft reply',
+      description: 'Write the WhatsApp reply draft for a client again, in Imran\'s voice, reading the whole chat. Nothing is sent.',
+      inputSchema: { contact_id: z.string().describe('Contact id (UUID).') },
+      annotations: { title: 'Redraft reply', readOnlyHint: false, openWorldHint: true },
+    },
+    handle(async ({ contact_id }) => jsonResult(await client.redraft(contact_id))),
+  );
+
+  server.registerTool(
+    'send_draft',
+    {
+      title: 'Send a draft as Imran',
+      description:
+        "Send a Send-list item's draft (or your edited text) to the client from Imran's own WhatsApp, through his Mac reader, then close the item. Only to people who have messaged him before, never do-not-contact, max 20 an hour and 60 a day. Read the text back to Imran and get his OK first unless he has told you to send without asking.",
+      inputSchema: {
+        task_id: z.string().describe('task_id from get_send_list.'),
+        phone: z.string().describe('The item\'s phone, digits or E.164.'),
+        text: z.string().min(1).max(1500).describe('The exact message to send.'),
+      },
+      annotations: { title: 'Send a draft as Imran', readOnlyHint: false, openWorldHint: true },
+    },
+    handle(async ({ task_id, phone, text }) => {
+      const to = phone.startsWith('+') ? phone : `+${phone.replace(/\D/g, '')}`;
+      const sent = await client.sendMessage({ to, type: 'text', text });
+      await client.updateTask(task_id, { status: 'done' });
+      return jsonResult(sent);
+    }),
   );
 }

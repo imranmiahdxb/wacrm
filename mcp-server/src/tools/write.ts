@@ -29,7 +29,7 @@ export function registerWriteTools(server: McpServer, client: WacrmClient): void
     {
       title: 'Send WhatsApp message',
       description:
-        'Send a WhatsApp message to a phone number (E.164, e.g. +14155550123). The contact and conversation are found-or-created automatically. Use type "text" for a free-form message (only valid inside the 24-hour customer-service window), or "template" to send an approved template (required to open a new conversation). Media types (image/video/document/audio) require a media_url. This sends a real message to a real person — confirm the recipient and content with the user before calling.',
+        'Send a WhatsApp text from Imran\'s own number (E.164, e.g. +971501234567). On his linked-number setup it goes through his Mac reader at a human pace, only to people who have messaged him before (never cold numbers or do-not-contact), text only, max 20 an hour and 60 a day; anything else returns a clear error to relay. This sends a real message to a real person: read the recipient and text back to Imran and get his OK first unless he has told you to send without asking.',
       inputSchema: {
         to: z.string().describe('Recipient phone number in E.164 format, e.g. +14155550123.'),
         type: z

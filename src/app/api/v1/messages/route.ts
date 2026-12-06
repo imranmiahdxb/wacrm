@@ -43,6 +43,9 @@ import {
 } from '@/lib/whatsapp/send-message';
 import type { InteractiveMessagePayload } from '@/lib/whatsapp/interactive';
 import { dispatchWebhookEvent } from '@/lib/webhooks/deliver';
+import { isReadOnly } from '@/lib/whatsapp/read-only';
+import { agentSend } from '@/lib/hermes/agent-send';
+import { ManualSendError } from '@/lib/hermes/reply-outbox';
 
 export async function POST(request: Request) {
   try {
@@ -62,6 +65,36 @@ export async function POST(request: Request) {
     }
 
     const type = typeof body.type === 'string' ? body.type : 'text';
+
+    // Read-only number (linked to the Mac reader, no Meta sending):
+    // text goes out as Imran through the reader, with the agent's
+    // safety rules. See src/lib/hermes/agent-send.ts.
+    if (isReadOnly()) {
+      if (type !== 'text') {
+        return fail('bad_request', 'Only text can be sent through the Mac reader. Send media from your phone.', 400);
+      }
+      const text = typeof body.text === 'string' ? body.text : '';
+      try {
+        const sent = await agentSend(ctx.supabase, ctx.accountId, { to, text });
+        return ok(
+          {
+            message_id: sent.messageId,
+            whatsapp_message_id: null,
+            conversation_id: sent.conversationId,
+            contact_id: sent.contactId,
+            contact_created: false,
+            queued: true,
+          },
+          201
+        );
+      } catch (e) {
+        if (e instanceof ManualSendError) {
+          const code = e.status === 403 ? 'forbidden' : e.status === 429 ? 'rate_limited' : e.status === 503 ? 'unavailable' : e.status === 404 ? 'not_found' : 'bad_request';
+          return fail(code, e.message, e.status);
+        }
+        throw e;
+      }
+    }
 
     // Unpack the optional `template` object into the flat params the
     // send core expects. `params` as an array → legacy positional body

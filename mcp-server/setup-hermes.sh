@@ -6,10 +6,12 @@
 #
 # Installs the CRM's MCP server into ~/hermes-crm-mcp, asks for the
 # CRM API key without showing it, saves it in ~/.hermes/.env, and adds
-# a "crm" server to ~/.hermes/config.yaml. Hermes then has tools to
-# read clients, their AI notes and chats, see the next action, and
-# create, finish or snooze to-dos and log calls. It cannot send
-# WhatsApp messages or broadcasts.
+# a "crm" server to ~/.hermes/config.yaml. Hermes then has full
+# control: clients, AI notes and chats, the next action and to-dos,
+# calls, the Send list and drafts, cover mode and the sending switch,
+# and sending as Imran through his Mac reader (only to people who have
+# messaged him, never cold numbers, max 20 an hour / 60 a day).
+# Broadcasts stay off: they are what gets numbers banned.
 # Running it again updates the server and, if you like, the key.
 # ============================================================
 set -euo pipefail
@@ -52,6 +54,8 @@ if ! grep -q '^WACRM_API_KEY=' "$ENVFILE" || [ "${1:-}" = "newkey" ]; then
   # Check it works before saving.
   CODE="$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $KEY" "$CRM_URL/api/v1/next-action")"
   if [ "$CODE" != "200" ]; then echo "The CRM didn't accept that key (answer $CODE). Check its scopes and run this again."; exit 1; fi
+  CTRL="$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $KEY" "$CRM_URL/api/v1/assistant")"
+  if [ "$CTRL" != "200" ]; then echo "Note: this key can't run the assistant (cover mode, Send list). For full control, tick assistant:control and messages:send too."; fi
   grep -v -e '^WACRM_API_KEY=' -e '^WACRM_BASE_URL=' "$ENVFILE" > "$ENVFILE.tmp" || true
   { cat "$ENVFILE.tmp"; echo "WACRM_BASE_URL=$CRM_URL"; echo "WACRM_API_KEY=$KEY"; } > "$ENVFILE"
   rm -f "$ENVFILE.tmp"

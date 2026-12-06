@@ -208,4 +208,26 @@ export class WacrmClient {
   logCall(body: unknown): Promise<{ data: unknown }> {
     return this.request('POST', '/calls', { body });
   }
+
+  // --- Hermes: assistant control (scope assistant:control) ---------
+
+  assistantStatus(): Promise<{ data: unknown }> {
+    return this.request('GET', '/assistant');
+  }
+
+  updateAssistant(body: unknown): Promise<{ data: unknown }> {
+    return this.request('PATCH', '/assistant', { body });
+  }
+
+  sendList(): Promise<{ data: unknown }> {
+    return this.request('GET', '/assistant/send-list');
+  }
+
+  refreshNotes(id: string): Promise<{ data: unknown }> {
+    return this.request('POST', `/contacts/${encodeURIComponent(id)}/notes`, { body: {} });
+  }
+
+  redraft(id: string): Promise<{ data: unknown }> {
+    return this.request('POST', `/contacts/${encodeURIComponent(id)}/redraft`, { body: {} });
+  }
 }
