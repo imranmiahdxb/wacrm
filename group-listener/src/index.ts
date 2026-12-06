@@ -14,8 +14,9 @@
 //     to people who wrote in the last 24 hours. With the switch off
 //     (the default) it sends nothing at all;
 //   - otherwise it never marks chats as read, never shows "online" or "typing",
-//     never downloads media or looks up profiles, and ignores the
-//     history WhatsApp syncs on linking (it only forwards new messages);
+//     never downloads media or looks up profiles. The chat history
+//     WhatsApp hands over at link time is uploaded separately, only to
+//     learn his style and sort old chats, never as new messages;
 //   - one stable device; if WhatsApp logs it out or another session
 //     replaces it, it stops instead of re-linking or fighting;
 //   - reconnects slowly (backing off up to 10 minutes), so a network
@@ -39,7 +40,7 @@
 // ============================================================
 
 import { createHmac } from 'node:crypto';
-import { rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import makeWASocket, { Browsers, DisconnectReason, useMultiFileAuthState, type WAMessage } from 'baileys';
 import pino from 'pino';
 import QRCode from 'qrcode';
@@ -90,6 +91,55 @@ interface ReplyTools {
   send: (jid: string, content: { text: string }) => Promise<{ key?: { id?: string | null } } | undefined>;
   read: (keys: Array<{ remoteJid: string; id: string; fromMe: boolean }>) => Promise<void>;
   presence: (type: 'available' | 'unavailable' | 'composing' | 'paused', jid?: string) => Promise<void>;
+}
+
+const HISTORY_PENDING = 'history-pending.jsonl';
+const HISTORY_UPLOADING = 'history-uploading.jsonl';
+const HISTORY_CHECK_MS = 20_000;
+const TICK_MS = 10 * 60_000;
+let historyBusy = false;
+
+/** Uploads saved history in pieces of up to 40 chats; keeps the file and retries if the CRM is unreachable. */
+async function uploadHistory(): Promise<void> {
+  if (historyBusy) return;
+  if (!existsSync(HISTORY_UPLOADING)) {
+    if (!existsSync(HISTORY_PENDING)) return;
+    renameSync(HISTORY_PENDING, HISTORY_UPLOADING); // new history keeps landing in a fresh pending file
+  }
+  historyBusy = true;
+  try {
+    const byChat = new Map<string, { chat_phone: string; push_name: string | null; messages: Array<Record<string, unknown>> }>();
+    for (const line of readFileSync(HISTORY_UPLOADING, 'utf8').split('\n')) {
+      if (!line.trim()) continue;
+      try {
+        const m = JSON.parse(line) as { chat_phone: string; push_name: string | null; id: string; from_me: boolean; text: string; sent_at: string };
+        const chat = byChat.get(m.chat_phone) ?? { chat_phone: m.chat_phone, push_name: null, messages: [] };
+        if (!m.from_me && m.push_name) chat.push_name = m.push_name;
+        chat.messages.push({ id: m.id, from_me: m.from_me, text: m.text, sent_at: m.sent_at });
+        byChat.set(m.chat_phone, chat);
+      } catch {
+        /* skip a damaged line */
+      }
+    }
+    const chats = [...byChat.values()];
+    for (let i = 0; i < chats.length; i += 40) {
+      await post('/api/hermes/linked/history', { chats: chats.slice(i, i + 40) });
+    }
+    rmSync(HISTORY_UPLOADING, { force: true });
+    if (chats.length) console.log(`[reader] history uploaded: ${chats.length} chats`);
+  } catch (err) {
+    console.error('[reader] history upload failed, will retry:', (err as Error).message);
+  } finally {
+    historyBusy = false;
+  }
+}
+
+/** Every 10 minutes: lets the CRM sort the backlog and run the daily follow-up sweep. */
+async function tick(): Promise<void> {
+  if (!connected) return;
+  await post('/api/hermes/linked/outbox', { action: 'tick' }).catch((err) =>
+    console.error('[reader] tick failed:', (err as Error).message),
+  );
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -226,7 +276,8 @@ async function start(): Promise<void> {
     logger: pino({ level: 'warn' }),
     browser: Browsers.macOS('Desktop'),
     markOnlineOnConnect: false,
-    syncFullHistory: false,
+    // Full chat history once, at link time, so Hermes can learn how he writes and sort old chats.
+    syncFullHistory: true,
     generateHighQualityLinkPreview: false,
     // Keep the linking window open about 6 minutes, so a pairing code stays valid long enough to type.
     qrTimeout: 60_000,
@@ -324,6 +375,19 @@ async function start(): Promise<void> {
     }
   });
 
+  // History WhatsApp hands over at link time: saved to disk, uploaded in pieces, never treated as new messages.
+  sock.ev.on('messaging-history.set', ({ messages }) => {
+    if (!READ_CHATS) return;
+    const lines: string[] = [];
+    for (const msg of messages as WAMessage[]) {
+      const c = classify(msg, { ownJids, readChats: true, groupIds: new Set(), groupNames, ignore: IGNORE });
+      if (c.type !== 'chat' || c.message.self || !c.message.text) continue;
+      const m = c.message;
+      lines.push(JSON.stringify({ chat_phone: m.chat_phone, push_name: m.push_name, id: m.id, from_me: m.from_me, text: m.text, sent_at: m.sent_at }));
+    }
+    if (lines.length) appendFileSync(HISTORY_PENDING, lines.join('\n') + '\n');
+  });
+
   sock.ev.on('messages.upsert', ({ messages, type }) => {
     // Live messages only. "append" carries what he sends from his phone; history is never requested.
     if (type !== 'notify' && type !== 'append') return;
@@ -343,5 +407,9 @@ if (!LIST_ONLY && !READ_CHATS && GROUP_IDS.size === 0) {
   process.exit(1);
 }
 setInterval(() => void flush(), FLUSH_MS);
-if (!LIST_ONLY) setInterval(() => void sendDueReplies(), REPLY_CHECK_MS);
+if (!LIST_ONLY) {
+  setInterval(() => void sendDueReplies(), REPLY_CHECK_MS);
+  setInterval(() => void uploadHistory(), HISTORY_CHECK_MS);
+  setInterval(() => void tick(), TICK_MS);
+}
 void start();

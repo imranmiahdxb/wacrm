@@ -44,7 +44,8 @@
     "menuSignOut": "Cerrar sesión",
     "owners": "Propietarios",
     "market": "Mercado",
-    "send": "Para enviar"
+    "send": "Para enviar",
+    "todo": "Pendientes"
   },
   "Header": {
     "dashboard": "Panel",
@@ -64,7 +65,8 @@
     "menuSignOut": "Cerrar sesión",
     "owners": "Propietarios",
     "market": "Mercado",
-    "send": "Para enviar"
+    "send": "Para enviar",
+    "todo": "Pendientes"
   },
   "ModeToggle": {
     "switchMode": "Cambiar al modo {mode}"
@@ -3084,5 +3086,28 @@
       "other": "Personal"
     },
     "done": "Hecho"
+  },
+  "Todo": {
+    "title": "Pendientes",
+    "subtitle": "Seguimientos y tareas que Hermes programó, por fecha.",
+    "empty": "Nada pendiente. Hermes añade seguimientos aquí a medida que llegan los chats.",
+    "noDate": "Sin fecha",
+    "group": {
+      "overdue": "Atrasado",
+      "today": "Hoy",
+      "week": "Esta semana",
+      "later": "Más adelante"
+    },
+    "done": "Hecho",
+    "plus1d": "+1 día",
+    "plus1w": "+1 semana",
+    "draft": "Borrador",
+    "failed": "No se pudo actualizar. Inténtalo de nuevo.",
+    "calendarTitle": "En tu calendario",
+    "calendarDesc": "Suscríbete una vez y cada seguimiento aparece en tu calendario con un aviso. Los nuevos aparecen y los terminados desaparecen solos.",
+    "addApple": "Añadir al Calendario de iPhone / Mac",
+    "copyGoogle": "Copiar enlace para Google Calendar",
+    "copied": "Enlace copiado",
+    "googleHow": "Google Calendar en un ordenador: Otros calendarios → + → Desde URL → pegar. Mantén este enlace privado: quien lo tenga puede ver tus pendientes."
   }
 }

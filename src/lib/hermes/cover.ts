@@ -225,7 +225,7 @@ export async function handleCoverMessage(
   const [brief, history, examplesRes] = await Promise.all([
     loadContactBrief(db, accountId, contactId),
     buildConversationContext(db, conversationId, 20),
-    db.from('style_examples').select('context, reply, is_opener').eq('account_id', accountId).limit(2000),
+    db.from('style_examples').select('context, reply, is_opener').eq('account_id', accountId).order('sent_at', { ascending: false, nullsFirst: false }).limit(4000),
   ]);
   const examples = pickExamples(
     (examplesRes.data ?? []) as Array<{ context: string | null; reply: string; is_opener: boolean }>,

@@ -44,7 +44,8 @@
     "menuSignOut": "Sair",
     "owners": "Proprietários",
     "market": "Mercado",
-    "send": "Para enviar"
+    "send": "Para enviar",
+    "todo": "Tarefas"
   },
   "Header": {
     "dashboard": "Painel",
@@ -64,7 +65,8 @@
     "menuSignOut": "Sair",
     "owners": "Proprietários",
     "market": "Mercado",
-    "send": "Para enviar"
+    "send": "Para enviar",
+    "todo": "Tarefas"
   },
   "ModeToggle": {
     "switchMode": "Mudar para o modo {mode}"
@@ -3084,5 +3086,28 @@
       "other": "Pessoal"
     },
     "done": "Feito"
+  },
+  "Todo": {
+    "title": "Tarefas",
+    "subtitle": "Acompanhamentos e tarefas que o Hermes agendou, por data.",
+    "empty": "Nada a fazer. O Hermes adiciona acompanhamentos aqui conforme as conversas chegam.",
+    "noDate": "Sem data",
+    "group": {
+      "overdue": "Atrasadas",
+      "today": "Hoje",
+      "week": "Esta semana",
+      "later": "Depois"
+    },
+    "done": "Feito",
+    "plus1d": "+1 dia",
+    "plus1w": "+1 semana",
+    "draft": "Rascunho",
+    "failed": "Não foi possível atualizar. Tente novamente.",
+    "calendarTitle": "No seu calendário",
+    "calendarDesc": "Assine uma vez e cada acompanhamento aparece no seu calendário com lembrete. Novos aparecem e os concluídos somem sozinhos.",
+    "addApple": "Adicionar ao Calendário do iPhone / Mac",
+    "copyGoogle": "Copiar link para o Google Agenda",
+    "copied": "Link copiado",
+    "googleHow": "Google Agenda no computador: Outras agendas → + → Do URL → colar. Mantenha este link privado: quem tiver o link vê suas tarefas."
   }
 }

@@ -4,6 +4,7 @@
 // Signed with HERMES_GROUPS_SECRET like the ingest routes.
 //   { account_id, action: 'claim' }                → { replies: [...] }
 //   { account_id, action: 'result', id, ok, wa_message_id?, error? }
+//   { account_id, action: 'tick' }                 → background sorting and the daily sweep
 // Every claim re-checks the switch, cover mode, hours, limits and the
 // 24-hour reply rule, so nothing goes out that shouldn't.
 // ============================================================
@@ -12,6 +13,9 @@ import { NextResponse } from 'next/server';
 import { verifySignatureHeader } from '@/lib/webhooks/sign';
 import { supabaseAdmin } from '@/lib/ai/admin-client';
 import { claimDueReplies, recordReplyResult } from '@/lib/hermes/reply-outbox';
+import { runTick } from '@/lib/hermes/tick';
+
+export const maxDuration = 60;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -34,6 +38,9 @@ export async function POST(request: Request) {
   try {
     if (body.action === 'claim') {
       return NextResponse.json({ replies: await claimDueReplies(db, body.account_id) });
+    }
+    if (body.action === 'tick') {
+      return NextResponse.json({ ok: true, ...(await runTick(db, body.account_id)) });
     }
     if (body.action === 'result' && body.id && UUID.test(body.id)) {
       await recordReplyResult(db, body.account_id, {

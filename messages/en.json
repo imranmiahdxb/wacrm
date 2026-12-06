@@ -44,7 +44,8 @@
     "menuSignOut": "Sign out",
     "owners": "Owners",
     "market": "Market",
-    "send": "Send list"
+    "send": "Send list",
+    "todo": "To-do"
   },
   "Header": {
     "dashboard": "Dashboard",
@@ -64,7 +65,8 @@
     "menuSignOut": "Sign out",
     "owners": "Owners",
     "market": "Market",
-    "send": "Send list"
+    "send": "Send list",
+    "todo": "To-do"
   },
   "ModeToggle": {
     "switchMode": "Switch to {mode} mode"
@@ -3084,5 +3086,28 @@
       "other": "Personal"
     },
     "done": "Done"
+  },
+  "Todo": {
+    "title": "To-do",
+    "subtitle": "Follow-ups and tasks Hermes booked, by when they're due.",
+    "empty": "Nothing to do. Hermes adds follow-ups here as chats come in.",
+    "noDate": "No date",
+    "group": {
+      "overdue": "Overdue",
+      "today": "Today",
+      "week": "This week",
+      "later": "Later"
+    },
+    "done": "Done",
+    "plus1d": "+1 day",
+    "plus1w": "+1 week",
+    "draft": "Draft",
+    "failed": "Couldn't update that. Try again.",
+    "calendarTitle": "In your calendar",
+    "calendarDesc": "Subscribe once and every follow-up shows in your calendar with a reminder. New ones appear and finished ones disappear by themselves.",
+    "addApple": "Add to iPhone / Mac Calendar",
+    "copyGoogle": "Copy link for Google Calendar",
+    "copied": "Link copied",
+    "googleHow": "Google Calendar on a computer: Other calendars → + → From URL → paste. Keep this link private: anyone with it can see your to-dos."
   }
 }
