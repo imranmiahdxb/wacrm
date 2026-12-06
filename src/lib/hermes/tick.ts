@@ -13,7 +13,7 @@ import { runFollowupSweep } from './followup';
 import { localMinutes } from './human-timing';
 import { todayIn } from './tasks';
 
-export const SORTS_PER_TICK = 4;
+export const SORTS_PER_TICK = 8;
 const SWEEP_FROM_MINUTES = 8 * 60;
 
 export interface TickResult {
