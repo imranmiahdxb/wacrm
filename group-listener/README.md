@@ -1,26 +1,45 @@
-# Hermes group listener (read-only)
+# Hermes WhatsApp reader (read-only)
 
-Reads new posts in the WhatsApp broker groups you choose and forwards them to the CRM, which classifies each post (distress sale, listing, buyer or tenant requirement), matches it against your units, owners and clients, and alerts you on WhatsApp.
+Links to your WhatsApp like WhatsApp Desktop and forwards to the CRM:
 
-It links to your WhatsApp as a linked device, like WhatsApp Web. It never sends messages, never marks chats as read, never shows you online, and ignores every chat that isn't a chosen group. **It uses an unofficial WhatsApp client, which is against WhatsApp's terms and puts the linked number at some risk.**
+- **Chats** (`READ_CHATS=on`, the default): messages clients send you, what you send from your phone, and your "Message yourself" notes. Hermes drafts replies for pipeline clients onto the Send list.
+- **Broker groups** you choose (`GROUP_IDS`): into the Market feed.
 
-## Setup
+## It only reads
 
-1. In the CRM's environment set `HERMES_GROUPS_SECRET` to a random string of 32+ characters (`openssl rand -hex 24`), and apply migration `104_hermes_market_feed.sql`.
-2. On the server that will run the listener (Node 20+):
-   ```bash
-   cd group-listener && npm install && npm run build
-   PAIR_PHONE=9715XXXXXXXX node dist/index.js --list-groups
-   ```
-   Enter the pairing code on your phone: WhatsApp → Linked devices → Link a device → Link with phone number. (Leave `PAIR_PHONE` unset to scan a QR instead.) It prints every group with its id.
-3. Pick the groups to read. Save them in the CRM:
-   ```sql
-   update assistant_settings set monitored_groups = '[{"id":"1203...@g.us","name":"NEW STOCK CHAT - DOWNTOWN"}]' where account_id = '<account id>';
-   ```
-   and start the listener with the same ids:
-   ```bash
-   CRM_URL=https://your-crm.example.com ACCOUNT_ID=<account id> HERMES_GROUPS_SECRET=<secret> \
-   GROUP_IDS=1203...@g.us,1203...@g.us npm start
-   ```
-   Run it under pm2 or Docker so it restarts. The `auth/` folder holds the link to your WhatsApp: keep it private and never commit it.
-4. To stop reading, unlink the device in WhatsApp → Linked devices, or stop the service.
+- Every sending method is disabled when it starts, so this process cannot send a message, mark a chat read, show you online or typing, or change a chat.
+- It never downloads chat history or media, and never looks up profiles. It only takes messages from the last 15 minutes.
+- It appears as one device ("WhatsApp on Mac") and stays the same device. If you log it out from your phone, or another session replaces it, it **stops** rather than re-linking.
+- After a network drop it reconnects slowly, backing off up to 10 minutes.
+- `IGNORE_PHONES` keeps chosen numbers (family, friends) out of the CRM entirely.
+
+An unofficial client still carries some risk to the number. This one is built to keep that as low as possible, but it can't be zero.
+
+## Set up (on the Mac that stays on)
+
+```bash
+cd group-listener
+npm install
+npm run build
+cp .env.example .env   # then fill it in
+```
+
+`.env`:
+
+```
+CRM_URL=https://hermes-crm-seven.vercel.app
+ACCOUNT_ID=<your CRM account id>
+HERMES_GROUPS_SECRET=<same 32+ character value as in Vercel>
+READ_CHATS=on
+GROUP_IDS=
+IGNORE_PHONES=
+PAIR_PHONE=971585370247
+```
+
+First link: `npm start`. It prints an 8-character code. On your phone: WhatsApp → Settings → Linked devices → Link a device → "Link with phone number instead", and type the code.
+
+Pick groups (optional): `npm run list-groups`, copy the ids you want into `GROUP_IDS`, restart.
+
+Keep it running: `npx pm2 start npm --name hermes-reader -- start && npx pm2 save`.
+
+Tests: `npm test`.

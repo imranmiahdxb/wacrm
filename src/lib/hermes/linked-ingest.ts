@@ -1,0 +1,193 @@
+// ============================================================
+// Chats from the read-only WhatsApp reader on Imran's iMac.
+//
+// The reader links to his main number like WhatsApp Desktop and
+// forwards one-to-one chats here. It never sends anything. Here:
+//  - a client's message runs through the same pipeline as a Meta
+//    webhook (contact, conversation, inbox, Hermes drafts);
+//  - a message Imran sent from his phone is saved to the thread, and
+//    clears that person's reply draft from the Send list;
+//  - a message to himself ("Message yourself") is an operator note or
+//    command, handled as if he had texted Hermes.
+// ============================================================
+
+import type { SupabaseClient } from '@supabase/supabase-js';
+import {
+  findOrCreateContact,
+  findOrCreateConversation,
+  processMessage,
+  type WhatsAppMessage,
+} from '@/lib/whatsapp/inbound-processor';
+import { normalizePhone } from '@/lib/whatsapp/phone-utils';
+import { handleHermesInbound } from './inbound';
+
+export interface LinkedChatMessage {
+  /** WhatsApp message id. */
+  id: string;
+  /** The other person's number, digits only (Imran's own for "Message yourself"). */
+  chat_phone: string;
+  /** Sent by Imran from his phone. */
+  from_me: boolean;
+  /** "Message yourself" chat. */
+  self: boolean;
+  /** The other person's WhatsApp name, when they sent it. */
+  push_name: string | null;
+  /** text, image, video, document, audio, voice, sticker, location, contact, other */
+  kind: string;
+  text: string | null;
+  sent_at: string;
+}
+
+const KINDS = new Set(['text', 'image', 'video', 'document', 'audio', 'voice', 'sticker', 'location', 'contact', 'other']);
+const PLACEHOLDER: Record<string, string> = {
+  image: '[photo]', video: '[video]', document: '[document]', audio: '[audio]', voice: '[voice note]',
+  sticker: '[sticker]', location: '[location]', contact: '[contact card]', other: '[message]',
+};
+
+/** Validates and trims what the reader sent; drops anything malformed. */
+export function cleanLinkedMessages(input: unknown, max = 200): LinkedChatMessage[] {
+  if (!Array.isArray(input)) return [];
+  const out: LinkedChatMessage[] = [];
+  for (const m of input.slice(0, max)) {
+    if (!m || typeof m !== 'object') continue;
+    const r = m as Record<string, unknown>;
+    const phone = typeof r.chat_phone === 'string' ? r.chat_phone.replace(/\D/g, '') : '';
+    if (typeof r.id !== 'string' || !r.id || phone.length < 8 || phone.length > 15) continue;
+    if (typeof r.sent_at !== 'string' || Number.isNaN(Date.parse(r.sent_at))) continue;
+    const kind = typeof r.kind === 'string' && KINDS.has(r.kind) ? r.kind : 'other';
+    const text = typeof r.text === 'string' && r.text.trim() ? r.text.trim().slice(0, 4000) : null;
+    out.push({
+      id: r.id.slice(0, 128),
+      chat_phone: phone,
+      from_me: r.from_me === true,
+      self: r.self === true,
+      push_name: typeof r.push_name === 'string' && r.push_name.trim() ? r.push_name.trim().slice(0, 120) : null,
+      kind,
+      text,
+      sent_at: new Date(r.sent_at).toISOString(),
+    });
+  }
+  return out;
+}
+
+/** Shapes a reader message like a Meta webhook message so the shared pipeline can take it. */
+export function toMetaMessage(m: LinkedChatMessage): { message: WhatsAppMessage; contact: { profile: { name?: string }; wa_id: string } } {
+  const body = m.text ?? PLACEHOLDER[m.kind] ?? '[message]';
+  return {
+    // Captions and media arrive as text: the reader forwards no files.
+    message: { id: m.id, from: m.chat_phone, timestamp: String(Math.floor(Date.parse(m.sent_at) / 1000)), type: 'text', text: { body } },
+    contact: { profile: m.push_name ? { name: m.push_name } : {}, wa_id: m.chat_phone },
+  };
+}
+
+export interface LinkedIngestResult {
+  received: number;
+  outgoing: number;
+  notes: number;
+  skipped: number;
+}
+
+async function ownerOf(db: SupabaseClient, accountId: string): Promise<string | null> {
+  const { data } = await db.from('accounts').select('owner_user_id').eq('id', accountId).maybeSingle();
+  return (data?.owner_user_id as string | undefined) ?? null;
+}
+
+/**
+ * Runs the shared pipeline, then hands the message to Hermes directly
+ * (no wacrm webhook needed in this mode). Each message is handled once.
+ */
+async function receive(db: SupabaseClient, accountId: string, ownerId: string, m: LinkedChatMessage): Promise<void> {
+  const { message, contact } = toMetaMessage(m.self ? { ...m, push_name: null } : m);
+  await processMessage(message, contact, accountId, ownerId, '', false);
+  const { error: dup } = await db.from('hermes_processed_events').insert({ event_id: `linked:${m.id}`, account_id: accountId });
+  if (dup) return;
+  const c = await findOrCreateContact(accountId, ownerId, {
+    phone: normalizePhone(m.chat_phone), waUserId: null, waParentUserId: null, waUsername: null, name: '',
+  });
+  if (!c) return;
+  const conv = await findOrCreateConversation(accountId, ownerId, c.contact.id);
+  if (!conv) return;
+  await handleHermesInbound(db, accountId, {
+    conversation_id: conv.conversation.id,
+    contact_id: c.contact.id,
+    whatsapp_message_id: m.id,
+    content_type: 'text',
+    text: message.text?.body ?? null,
+  });
+}
+
+/** Saves a message Imran sent from his phone, and clears his reply draft for that person. */
+async function saveOwnMessage(db: SupabaseClient, accountId: string, ownerId: string, m: LinkedChatMessage): Promise<boolean> {
+  const contactOutcome = await findOrCreateContact(accountId, ownerId, {
+    phone: normalizePhone(m.chat_phone), waUserId: null, waParentUserId: null, waUsername: null, name: '',
+  });
+  if (!contactOutcome) return false;
+  const conv = await findOrCreateConversation(accountId, ownerId, contactOutcome.contact.id);
+  if (!conv) return false;
+  const text = m.text ?? PLACEHOLDER[m.kind] ?? '[message]';
+  const { data: inserted } = await db
+    .from('messages')
+    .upsert(
+      {
+        conversation_id: conv.conversation.id, sender_type: 'agent', content_type: 'text',
+        content_text: text, message_id: m.id, status: 'sent', created_at: m.sent_at,
+      },
+      { onConflict: 'conversation_id,message_id', ignoreDuplicates: true },
+    )
+    .select('id');
+  if (!inserted || inserted.length === 0) return false; // already saved
+  await db
+    .from('conversations')
+    .update({ last_message_text: text, last_message_at: m.sent_at, updated_at: new Date().toISOString() })
+    .eq('id', conv.conversation.id);
+  // He replied himself: the drafted reply for this person is done.
+  await db
+    .from('tasks')
+    .update({ status: 'done', completed_at: m.sent_at, sent_by_hand_at: m.sent_at })
+    .eq('account_id', accountId)
+    .eq('contact_id', contactOutcome.contact.id)
+    .eq('type', 'whatsapp')
+    .eq('source', 'assistant')
+    .eq('status', 'open');
+  return true;
+}
+
+export async function ingestLinkedMessages(
+  db: SupabaseClient,
+  accountId: string,
+  messages: LinkedChatMessage[],
+  ownPhone: string | null,
+): Promise<LinkedIngestResult> {
+  const result: LinkedIngestResult = { received: 0, outgoing: 0, notes: 0, skipped: 0 };
+  const ownerId = await ownerOf(db, accountId);
+  if (!ownerId) return { ...result, skipped: messages.length };
+
+  // The reader tells us his own number: it's who Hermes takes commands from.
+  const own = ownPhone?.replace(/\D/g, '') ?? '';
+  if (own.length >= 8) {
+    const { data: s } = await db.from('assistant_settings').select('operator_phone').eq('account_id', accountId).maybeSingle();
+    if (!s?.operator_phone) {
+      await db.from('assistant_settings').upsert({ account_id: accountId, operator_phone: `+${own}` }, { onConflict: 'account_id' });
+    }
+  }
+
+  for (const m of messages.sort((a, b) => Date.parse(a.sent_at) - Date.parse(b.sent_at))) {
+    try {
+      if (m.self) {
+        // "Message yourself": from his own number, so Hermes treats it as the operator.
+        await receive(db, accountId, ownerId, m);
+        result.notes++;
+      } else if (m.from_me) {
+        if (await saveOwnMessage(db, accountId, ownerId, m)) result.outgoing++;
+        else result.skipped++;
+      } else {
+        await receive(db, accountId, ownerId, m);
+        result.received++;
+      }
+    } catch (err) {
+      console.error('[hermes/linked] message failed:', m.id, (err as Error).message);
+      result.skipped++;
+    }
+  }
+  return result;
+}
