@@ -22,7 +22,7 @@ export async function loadContactBrief(
 ): Promise<ContactBrief | null> {
   const { data: contact, error } = await db
     .from('contacts')
-    .select('id, name, phone, contact_type, temperature')
+    .select('id, name, phone, contact_type, temperature, ai_summary')
     .eq('account_id', accountId)
     .eq('id', contactId)
     .maybeSingle();
@@ -65,7 +65,7 @@ export async function loadContactBrief(
     contact_id: contact.id,
     name: contact.name,
     phone: contact.phone,
-    text: buildContactBrief({ contact, units, calls, openTasks }),
+    text: buildContactBrief({ contact, units, calls, openTasks }) + (contact.ai_summary ? `\n\nAI notes from the WhatsApp chat:\n${contact.ai_summary}` : ''),
     last_call_at: calls[0]?.occurred_at ?? null,
     open_tasks: openTasks,
   };
