@@ -126,6 +126,16 @@ async function saveOwnMessage(db: SupabaseClient, accountId: string, ownerId: st
   const conv = await findOrCreateConversation(accountId, ownerId, contactOutcome.contact.id);
   if (!conv) return false;
   const text = m.text ?? PLACEHOLDER[m.kind] ?? '[message]';
+  // Sent from the CRM through the reader (his typed message or a cover reply)? Its bubble
+  // already exists; this is just his phone's copy coming back, so don't add a second one.
+  const since = new Date(Date.parse(m.sent_at) - 10 * 60_000).toISOString();
+  const [{ data: byId }, { data: byText }] = await Promise.all([
+    db.from('reply_outbox').select('id').eq('account_id', accountId).eq('wa_message_id', m.id).limit(1).maybeSingle(),
+    db.from('reply_outbox').select('id').eq('account_id', accountId).eq('contact_id', contactOutcome.contact.id)
+      .in('status', ['sending', 'sent']).eq('text', text).gte('claimed_at', since).limit(1).maybeSingle(),
+  ]);
+  const ours = byId ?? byText;
+  if (ours) return false;
   const { data: inserted } = await db
     .from('messages')
     .upsert(

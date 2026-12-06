@@ -95,6 +95,62 @@ export async function scheduleCoverReply(
   return sendAfter.toISOString();
 }
 
+export const MANUAL_PER_HOUR = 60;
+export const READER_ONLINE_MS = 5 * 60_000;
+
+export class ManualSendError extends Error {
+  constructor(message: string, public status = 400) {
+    super(message);
+  }
+}
+
+/**
+ * A message Imran typed in the CRM inbox: shown in the thread straight
+ * away as "sending", and sent by the reader on his Mac within seconds,
+ * as him. No cover-mode rules apply: he chose to send it.
+ */
+export async function queueManualSend(
+  db: SupabaseClient,
+  accountId: string,
+  r: { conversationId: string; text: string; senderId: string | null },
+  now = new Date(),
+): Promise<{ messageId: string }> {
+  const text = r.text.trim();
+  if (!text) throw new ManualSendError('Message is empty');
+  if (text.length > 1500) throw new ManualSendError('Message is too long (1,500 characters max)');
+  const [{ data: conv }, { data: s }, { count: lastHour }] = await Promise.all([
+    db.from('conversations').select('id, contact_id, contact:contacts(phone)').eq('account_id', accountId).eq('id', r.conversationId).maybeSingle(),
+    db.from('assistant_settings').select('reader_seen_at').eq('account_id', accountId).maybeSingle(),
+    db.from('reply_outbox').select('id', { count: 'exact', head: true }).eq('account_id', accountId).eq('kind', 'manual').gte('created_at', new Date(now.getTime() - 3600_000).toISOString()),
+  ]);
+  const phone = ((conv?.contact as { phone?: string | null } | null)?.phone ?? '').replace(/\D/g, '');
+  if (!conv || phone.length < 8) throw new ManualSendError('This chat has no phone number to send to', 404);
+  if (!s?.reader_seen_at || now.getTime() - Date.parse(s.reader_seen_at as string) > READER_ONLINE_MS) {
+    throw new ManualSendError('Your Mac reader is offline, so this can’t be sent. Send it from your phone, or check the Mac is on.', 503);
+  }
+  if ((lastHour ?? 0) >= MANUAL_PER_HOUR) throw new ManualSendError('That’s a lot of messages this hour. Please send the rest from your phone.', 429);
+
+  const { data: msg, error } = await db
+    .from('messages')
+    .insert({
+      conversation_id: conv.id, sender_type: 'agent', sender_id: r.senderId, content_type: 'text', content_text: text,
+      message_id: `pending:${crypto.randomUUID()}`, status: 'sending', created_at: now.toISOString(),
+    })
+    .select('id')
+    .single();
+  if (error || !msg) throw new ManualSendError('Could not save the message', 500);
+  await db.from('conversations').update({ last_message_text: text.slice(0, 500), last_message_at: now.toISOString() }).eq('id', conv.id);
+  const { error: qErr } = await db.from('reply_outbox').insert({
+    account_id: accountId, contact_id: conv.contact_id, conversation_id: conv.id, to_phone: phone, text,
+    send_after: now.toISOString(), kind: 'manual', message_row_id: msg.id, sent_by: r.senderId,
+  });
+  if (qErr) {
+    await db.from('messages').update({ status: 'failed', error_title: 'Could not queue' }).eq('id', msg.id);
+    throw new ManualSendError('Could not queue the message', 500);
+  }
+  return { messageId: msg.id as string };
+}
+
 /** He answered himself: nothing of ours goes out to that person. */
 export async function cancelWaitingReplies(db: SupabaseClient, accountId: string, contactId: string, why: string): Promise<void> {
   await db
@@ -110,6 +166,7 @@ export interface ClaimedReply {
   to_phone: string;
   text: string;
   reply_to_wa_id: string | null;
+  kind?: 'cover' | 'manual';
 }
 
 export type ClaimRule = { ok: true } | { ok: false; why: string };
@@ -141,10 +198,25 @@ export async function claimDueReplies(db: SupabaseClient, accountId: string, now
     .eq('status', 'sending')
     .lt('claimed_at', new Date(now.getTime() - STALE_CLAIM_MS).toISOString());
 
+  // His own messages first: no cover rules, just send them, oldest first.
+  const { data: manual } = await db
+    .from('reply_outbox')
+    .update({ status: 'sending', claimed_at: now.toISOString() })
+    .eq('account_id', accountId)
+    .eq('kind', 'manual')
+    .eq('status', 'scheduled')
+    .lte('send_after', now.toISOString())
+    .select('id, to_phone, text, reply_to_wa_id, created_at');
+  if (manual?.length) {
+    return manual
+      .sort((a, b) => Date.parse(a.created_at as string) - Date.parse(b.created_at as string))
+      .map((m) => ({ id: m.id as string, to_phone: m.to_phone as string, text: m.text as string, reply_to_wa_id: null, kind: 'manual' as const }));
+  }
+
   const s = await loadSendingSettings(db, accountId);
   const [{ count: hour }, { count: day }] = await Promise.all([
-    db.from('reply_outbox').select('id', { count: 'exact', head: true }).eq('account_id', accountId).eq('status', 'sent').gte('sent_at', new Date(now.getTime() - 3600_000).toISOString()),
-    db.from('reply_outbox').select('id', { count: 'exact', head: true }).eq('account_id', accountId).eq('status', 'sent').gte('sent_at', new Date(now.getTime() - 86400_000).toISOString()),
+    db.from('reply_outbox').select('id', { count: 'exact', head: true }).eq('account_id', accountId).eq('kind', 'cover').eq('status', 'sent').gte('sent_at', new Date(now.getTime() - 3600_000).toISOString()),
+    db.from('reply_outbox').select('id', { count: 'exact', head: true }).eq('account_id', accountId).eq('kind', 'cover').eq('status', 'sent').gte('sent_at', new Date(now.getTime() - 86400_000).toISOString()),
   ]);
   const rule = checkClaim(s, now, hour ?? 0, day ?? 0);
 
@@ -152,6 +224,7 @@ export async function claimDueReplies(db: SupabaseClient, accountId: string, now
     .from('reply_outbox')
     .select('id, contact_id, conversation_id, to_phone, text, reply_to_wa_id')
     .eq('account_id', accountId)
+    .eq('kind', 'cover')
     .eq('status', 'scheduled')
     .lte('send_after', now.toISOString())
     .order('send_after', { ascending: true })
@@ -161,7 +234,7 @@ export async function claimDueReplies(db: SupabaseClient, accountId: string, now
   if (!rule.ok) {
     // Switched off or cover ended: drop them. Hours or limits: leave them waiting.
     if (rule.why === 'sending is switched off' || rule.why === 'cover mode is off') {
-      await db.from('reply_outbox').update({ status: 'cancelled', error: rule.why }).eq('account_id', accountId).eq('status', 'scheduled').lte('send_after', now.toISOString());
+      await db.from('reply_outbox').update({ status: 'cancelled', error: rule.why }).eq('account_id', accountId).eq('kind', 'cover').eq('status', 'scheduled').lte('send_after', now.toISOString());
     }
     return [];
   }
@@ -202,11 +275,16 @@ export async function recordReplyResult(
 ): Promise<void> {
   const { data: row } = await db
     .from('reply_outbox')
-    .select('id, contact_id, conversation_id, text, status')
+    .select('id, contact_id, conversation_id, text, status, kind, message_row_id')
     .eq('account_id', accountId)
     .eq('id', res.id)
     .maybeSingle();
   if (!row || row.status !== 'sending') return;
+
+  if (row.kind === 'manual') {
+    await recordManualResult(db, row as ManualRow, res, now);
+    return;
+  }
 
   if (!res.ok) {
     await db.from('reply_outbox').update({ status: 'failed', error: (res.error ?? 'send failed').slice(0, 300) }).eq('id', row.id);
@@ -232,4 +310,43 @@ export async function recordReplyResult(
     actor: 'assistant', action: 'cover.reply', record_type: 'conversation', record_id: row.conversation_id as string,
     payload: { replied: (row.text as string).slice(0, 300), via: 'reader' },
   });
+}
+
+interface ManualRow {
+  id: string;
+  conversation_id: string;
+  text: string;
+  message_row_id: string | null;
+}
+
+/** His typed message went out (or didn't): update its bubble in the thread. */
+async function recordManualResult(
+  db: SupabaseClient,
+  row: ManualRow,
+  res: { ok: boolean; wa_message_id?: string | null; error?: string | null },
+  now: Date,
+): Promise<void> {
+  if (!res.ok) {
+    await db.from('reply_outbox').update({ status: 'failed', error: (res.error ?? 'send failed').slice(0, 300) }).eq('id', row.id);
+    if (row.message_row_id) {
+      await db.from('messages').update({ status: 'failed', error_title: 'Not sent', error_details: (res.error ?? 'send failed').slice(0, 300) }).eq('id', row.message_row_id);
+    }
+    return;
+  }
+  await db.from('reply_outbox').update({ status: 'sent', sent_at: now.toISOString(), wa_message_id: res.wa_message_id ?? null }).eq('id', row.id);
+  if (!row.message_row_id) return;
+  if (res.wa_message_id) {
+    // If his phone's copy of this message already arrived first, keep one bubble, not two.
+    const { data: dupe } = await db.from('messages').select('id').eq('conversation_id', row.conversation_id).eq('message_id', res.wa_message_id).maybeSingle();
+    if (dupe?.id && dupe.id !== row.message_row_id) await db.from('messages').delete().eq('id', dupe.id);
+  }
+  await db.from('messages').update({ status: 'sent', message_id: res.wa_message_id ?? `sent:${row.id}` }).eq('id', row.message_row_id);
+  // He replied himself: his drafted reply and any waiting cover reply for this person are done.
+  const { data: o } = await db.from('reply_outbox').select('account_id, contact_id').eq('id', row.id).maybeSingle();
+  if (o) {
+    await db.from('tasks').update({ status: 'done', completed_at: now.toISOString(), sent_by_hand_at: now.toISOString() })
+      .eq('account_id', o.account_id).eq('contact_id', o.contact_id).eq('type', 'whatsapp').eq('source', 'assistant').eq('status', 'open');
+    await db.from('reply_outbox').update({ status: 'cancelled', error: 'he replied himself' })
+      .eq('account_id', o.account_id).eq('contact_id', o.contact_id).eq('kind', 'cover').eq('status', 'scheduled');
+  }
 }

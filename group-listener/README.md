@@ -5,7 +5,9 @@ Links to your WhatsApp like WhatsApp Desktop and forwards to the CRM:
 - **Chats** (`READ_CHATS=on`, the default): messages clients send you, what you send from your phone, and your "Message yourself" notes. Hermes drafts replies for pipeline clients onto the Send list.
 - **Broker groups** you choose (`GROUP_IDS`): into the Market feed.
 
-## It reads; it replies only when you switch it on
+## It reads; it sends only what you send, or what you switch on
+
+- **Messages you type in the CRM inbox** go out from your number within about 10 seconds, as you. Text only for now.
 
 - **Switch off (default): it sends nothing.** Every sending method is disabled when it starts.
 - **Switch on** (Send list page → "Cover mode can reply for me"): during cover mode only, it replies to tagged clients (owners, tenants, buyers, investors) who wrote in the last 24 hours. Never cold messages, never friends or untagged numbers.

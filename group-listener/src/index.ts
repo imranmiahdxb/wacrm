@@ -8,8 +8,9 @@
 //   - posts in the broker groups listed in GROUP_IDS.
 //
 // It is built to behave like a quiet WhatsApp Desktop:
-//   - nothing sends except the cover-reply sender, which only sends
-//     what the CRM hands it: replies during cover mode, when the
+//   - nothing sends except the sender loop, which only sends what the
+//     CRM hands it: messages Imran types in the CRM inbox (as him, within
+//     seconds), and cover-mode replies during cover mode, when the
 //     "Cover mode can send" switch is on, in your hours, at your pace,
 //     to people who wrote in the last 24 hours. With the switch off
 //     (the default) it sends nothing at all;
@@ -69,7 +70,10 @@ const LINK_WITH = (env('LINK_WITH', false) || 'qr').toLowerCase() === 'code' ? '
 // Cover-mode replies are switched on and off in the CRM. SEND_REPLIES=off here blocks them on this Mac too.
 const SEND_REPLIES = (env('SEND_REPLIES', false) || 'on').toLowerCase() !== 'off';
 const LOCAL_HOURLY_BRAKE = 10;
-const REPLY_CHECK_MS = 30_000;
+// His own typed messages from the CRM: a high brake, only to stop a runaway bug.
+const LOCAL_MANUAL_BRAKE = 80;
+// How often the CRM is asked for messages to send. His typed messages go out within this.
+const REPLY_CHECK_MS = 10_000;
 
 type GroupPost = Extract<Classified, { type: 'group' }>['post'];
 type ChatMessage = Extract<Classified, { type: 'chat' }>['message'];
@@ -88,6 +92,7 @@ let connected = false;
 let activeReplyTools: ReplyTools | null = null;
 let replying = false;
 const sentTimes: number[] = [];
+const manualTimes: number[] = [];
 
 interface ReplyTools {
   send: (jid: string, content: { text: string }) => Promise<{ key?: { id?: string | null } } | undefined>;
@@ -155,9 +160,6 @@ const between = (a: number, b: number) => a + Math.random() * (b - a);
  */
 async function sendDueReplies(): Promise<void> {
   if (!connected || !activeReplyTools || replying || !SEND_REPLIES) return;
-  const now = Date.now();
-  while (sentTimes.length && now - sentTimes[0] > 3600_000) sentTimes.shift();
-  if (sentTimes.length >= LOCAL_HOURLY_BRAKE) return;
   replying = true;
   const t = activeReplyTools;
   try {
@@ -167,34 +169,42 @@ async function sendDueReplies(): Promise<void> {
       body: JSON.stringify({ account_id: ACCOUNT_ID, action: 'claim' }),
     });
     if (!res.ok) return;
-    const { replies } = (await res.json()) as { replies?: Array<{ id: string; to_phone: string; text: string; reply_to_wa_id: string | null }> };
-    for (const r of (replies ?? []).slice(0, 1)) {
+    const { replies } = (await res.json()) as { replies?: Array<{ id: string; to_phone: string; text: string; reply_to_wa_id: string | null; kind?: string }> };
+    for (const r of replies ?? []) {
+      const manual = r.kind === 'manual';
+      // Separate brakes: his own typed messages, and cover-mode replies.
+      const times = manual ? manualTimes : sentTimes;
+      while (times.length && Date.now() - times[0] > 3600_000) times.shift();
+      const brake = manual ? LOCAL_MANUAL_BRAKE : LOCAL_HOURLY_BRAKE;
       const digits = String(r.to_phone).replace(/\D/g, '');
       const text = String(r.text ?? '').trim();
       let result: { ok: boolean; wa_message_id?: string | null; error?: string };
-      if (digits.length < 8 || digits.length > 15 || !text || text.length > 1500) {
+      if (times.length >= brake) {
+        result = { ok: false, error: 'hourly brake on the Mac reached' };
+      } else if (digits.length < 8 || digits.length > 15 || !text || text.length > 1500) {
         result = { ok: false, error: 'refused by the reader: bad number or text' };
       } else {
         const jid = `${digits}@s.whatsapp.net`;
         try {
           await t.presence('available');
           if (r.reply_to_wa_id) await t.read([{ remoteJid: jid, id: r.reply_to_wa_id, fromMe: false }]);
-          await sleep(between(2_000, 6_000));
+          // His own messages: he already wrote them, so only a short, natural typing moment.
+          await sleep(manual ? between(500, 1_500) : between(2_000, 6_000));
           await t.presence('composing', jid);
-          await sleep(Math.min(25_000, Math.max(2_000, (text.length / 4) * 1000 * between(0.8, 1.2))));
+          await sleep(manual ? Math.min(4_000, 800 + text.length * 15) : Math.min(25_000, Math.max(2_000, (text.length / 4) * 1000 * between(0.8, 1.2))));
           await t.presence('paused', jid);
           const sent = await t.send(jid, { text });
-          sentTimes.push(Date.now());
+          times.push(Date.now());
           result = { ok: true, wa_message_id: sent?.key?.id ?? null };
         } catch (err) {
           result = { ok: false, error: (err as Error).message.slice(0, 200) };
         } finally {
-          await sleep(between(3_000, 10_000));
+          if (!manual) await sleep(between(3_000, 10_000));
           await t.presence('unavailable').catch(() => undefined);
         }
       }
       await post('/api/hermes/linked/outbox', { action: 'result', id: r.id, ...result }).catch((err) =>
-        console.error('[reader] could not report a reply result:', (err as Error).message),
+        console.error('[reader] could not report a send result:', (err as Error).message),
       );
     }
   } catch (err) {
@@ -347,7 +357,7 @@ async function start(): Promise<void> {
         console.log('\nPut the ids you want read in GROUP_IDS, comma-separated, and in the CRM settings (monitored_groups).');
         process.exit(0);
       }
-      console.log(`[reader] connected as +${ownPhone}. Chats: ${READ_CHATS ? 'on' : 'off'}. Groups: ${GROUP_IDS.size}. Sending: disabled.`);
+      console.log(`[reader] connected as +${ownPhone}. Chats: ${READ_CHATS ? 'on' : 'off'}. Groups: ${GROUP_IDS.size}. Sends only what the CRM hands over.`);
     }
     if (connection === 'close') {
       connected = false;

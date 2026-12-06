@@ -1,4 +1,6 @@
 import { NextResponse } from 'next/server'
+import { isReadOnly } from '@/lib/whatsapp/read-only'
+import { ManualSendError, queueManualSend } from '@/lib/hermes/reply-outbox'
 import { createClient } from '@/lib/supabase/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import {
@@ -150,6 +152,21 @@ export async function POST(request: Request) {
         { error: t('common.conversationNotFound') },
         { status: 404 }
       )
+    }
+
+    // Read-only deployment (no Meta sending): a message he typed goes out through the
+    // reader on his Mac, as him. Text only for now.
+    if (isReadOnly()) {
+      if (message_type !== 'text') {
+        return NextResponse.json({ error: 'Only text can be sent from here for now. Send files from your phone.' }, { status: 400 })
+      }
+      try {
+        const queued = await queueManualSend(supabase, accountId, { conversationId, text: String(content_text ?? ''), senderId: userId })
+        return NextResponse.json({ success: true, message_id: queued.messageId, whatsapp_message_id: null, queued: true })
+      } catch (err) {
+        if (err instanceof ManualSendError) return NextResponse.json({ error: err.message }, { status: err.status })
+        throw err
+      }
     }
 
     // Delegate to the shared send core (validates, sends to Meta with
