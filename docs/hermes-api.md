@@ -129,3 +129,18 @@ Imran adds what a client wants from WhatsApp with `req: 2BR Burj Crown up to 1.8
 Cost control: at most `assistant_settings.groups_daily_ai_cap` posts (default 300) are read by the AI per 24 hours; chit-chat is skipped before any AI call; anything over the cap is stored but not read.
 
 "Distress" means the post itself says so (urgent, below OP, price drop, a stated discount). Prices are not yet checked against DXB Interact comparables.
+
+## Read-only mode (default)
+
+Nothing is sent to WhatsApp unless the deployment sets `WHATSAPP_SENDING=on`. Every Meta send, reaction, typing indicator and read receipt in `src/lib/whatsapp/meta-api.ts` checks `assertSendingAllowed()` first, so no path (inbox, automations, flows, AI replies, broadcasts, Hermes) can send while it is off.
+
+In read-only mode:
+- **Drafts, not replies.** Every text from a contact tagged owner, tenant, buyer or investor gets a reply drafted in Imran's style (`tasks` type `whatsapp`, source `assistant`, `draft_message`). One open draft per person; a newer message replaces it. Turn off with `assistant_settings.draft_replies = false`.
+- **Send list** (`/send`): replies, follow-ups, and prospects. Prospecting only lists owners whose tenancy ended in the last year or ends within 150 days, plus referrals (`contacts.referred_by` or a `data_source` containing "referral"). "Open in WhatsApp" opens `wa.me` with the message filled in; Imran sends it himself. "Sent" closes it and books a 3-day chase.
+- **Notes for Imran** (command answers, alerts, the morning digest) go to `activity_log` as `operator.note` instead of WhatsApp.
+
+## Read-only WhatsApp reader
+
+`group-listener/` reads Imran's main number as a linked device and forwards one-to-one chats to `POST /api/hermes/linked/ingest` and chosen groups to `/api/hermes/groups/ingest`, both signed with `HERMES_GROUPS_SECRET`. It cannot send (all sending methods are disabled at start-up), never marks read or shows presence, forwards only messages from the last 15 minutes, and stops rather than re-linking if logged out or replaced. Setup on a Mac: `group-listener/setup-mac.sh`.
+
+The CRM runs reader messages through the same inbound pipeline as Meta's webhook (`src/lib/whatsapp/inbound-processor.ts`), then calls Hermes directly (`handleHermesInbound`), so no wacrm webhook registration is needed in this mode. Messages he sends from his phone are saved to the thread and close that person's open reply draft. His "Message yourself" chat is the operator channel; his number is saved as `operator_phone` on first contact.
