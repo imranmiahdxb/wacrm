@@ -13,6 +13,8 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { sendMessageToConversation } from '@/lib/whatsapp/send-message';
+import { isReadOnly } from '@/lib/whatsapp/read-only';
+import { noteToOperator, saveReplyDraft } from './outbox';
 import { loadAiConfig } from '@/lib/ai/config';
 import { generateReply } from '@/lib/ai/generate';
 import { buildConversationContext } from '@/lib/ai/context';
@@ -150,6 +152,9 @@ export function parseCoverDecision(text: string): CoverDecision {
   }
 }
 
+/** Contact types whose messages get a drafted reply outside cover mode. */
+export const PIPELINE_TYPES = new Set(['owner', 'tenant', 'buyer', 'investor']);
+
 /** Is cover mode on right now? */
 export function coverActive(coverUntil: string | null, now = new Date()): boolean {
   return Boolean(coverUntil && Date.parse(coverUntil) > now.getTime());
@@ -165,9 +170,8 @@ export interface CoverSettings {
 }
 
 async function notifyOperator(db: SupabaseClient, accountId: string, s: CoverSettings, text: string) {
-  if (!s.operator_conversation_id) return;
   try {
-    await sendMessageToConversation(db, accountId, { conversationId: s.operator_conversation_id, messageType: 'text', contentText: text });
+    await noteToOperator(db, accountId, s.operator_conversation_id, text, 'alert');
   } catch (err) {
     console.error('[hermes/cover] operator alert failed:', (err as Error).message);
   }
@@ -181,6 +185,7 @@ export async function handleCoverMessage(
   conversationId: string,
   contactId: string,
   incomingText: string,
+  opts: { pipelineOnly?: boolean } = {},
 ): Promise<void> {
   const { data: contact } = await db
     .from('contacts')
@@ -189,6 +194,8 @@ export async function handleCoverMessage(
     .eq('id', contactId)
     .maybeSingle();
   if (!contact || contact.do_not_contact || contact.contact_type === 'other') return;
+  // Outside cover mode, only draft for people tagged as pipeline, never personal chats.
+  if (opts.pipelineOnly && !PIPELINE_TYPES.has(contact.contact_type as string)) return;
 
   // Cap replies per conversation in this cover window.
   const since = s.cover_started_at ?? new Date(Date.now() - 12 * 3600_000).toISOString();
@@ -240,14 +247,26 @@ export async function handleCoverMessage(
   });
   const decision = parseCoverDecision(result.text);
 
-  if (decision.reply) {
-    await sendMessageToConversation(db, accountId, { conversationId, messageType: 'text', contentText: decision.reply });
-    await logActivity(db, accountId, {
-      actor: 'assistant', action: 'cover.reply', record_type: 'conversation', record_id: conversationId,
-      payload: { contact: contact.name ?? contact.phone, said: incomingText.slice(0, 200), replied: decision.reply.slice(0, 300) },
-    });
-  }
   const label = contact.name ?? contact.phone;
+  if (decision.reply) {
+    if (isReadOnly()) {
+      // Read-only: never sent. Imran sends it from his phone off the Send list.
+      await saveReplyDraft(db, accountId, {
+        contactId, label, draft: decision.reply, urgent: decision.urgent,
+        reason: `They said: ${incomingText.slice(0, 200)}`,
+      });
+      await logActivity(db, accountId, {
+        actor: 'assistant', action: 'cover.draft', record_type: 'conversation', record_id: conversationId,
+        payload: { contact: label, said: incomingText.slice(0, 200), drafted: decision.reply.slice(0, 300) },
+      });
+    } else {
+      await sendMessageToConversation(db, accountId, { conversationId, messageType: 'text', contentText: decision.reply });
+      await logActivity(db, accountId, {
+        actor: 'assistant', action: 'cover.reply', record_type: 'conversation', record_id: conversationId,
+        payload: { contact: label, said: incomingText.slice(0, 200), replied: decision.reply.slice(0, 300) },
+      });
+    }
+  }
   if (decision.temperature) {
     await db.from('contacts').update({ temperature: decision.temperature }).eq('account_id', accountId).eq('id', contactId);
   }

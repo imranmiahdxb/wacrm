@@ -8,7 +8,7 @@
 // ============================================================
 
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { sendMessageToConversation } from '@/lib/whatsapp/send-message';
+import { noteToOperator } from './outbox';
 import { loadAiConfig } from '@/lib/ai/config';
 import { generateReply } from '@/lib/ai/generate';
 import { humanDate } from './callbacks';
@@ -25,6 +25,7 @@ export interface Settings extends CoverSettings {
   operator_phone: string | null;
   current_task_id: string | null;
   cover_until: string | null;
+  draft_replies: boolean;
 }
 
 export function samePhone(a: string | null | undefined, b: string | null | undefined): boolean {
@@ -35,7 +36,7 @@ export function samePhone(a: string | null | undefined, b: string | null | undef
 export async function loadSettings(db: SupabaseClient, accountId: string): Promise<Settings> {
   const { data } = await db
     .from('assistant_settings')
-    .select('operator_phone, operator_name, timezone, current_task_id, cover_until, cover_started_at, cover_max_replies, cover_notes, operator_conversation_id')
+    .select('operator_phone, operator_name, timezone, current_task_id, cover_until, cover_started_at, cover_max_replies, cover_notes, operator_conversation_id, draft_replies')
     .eq('account_id', accountId)
     .maybeSingle();
   return {
@@ -48,6 +49,7 @@ export async function loadSettings(db: SupabaseClient, accountId: string): Promi
     cover_max_replies: data?.cover_max_replies ?? 6,
     cover_notes: data?.cover_notes ?? null,
     operator_conversation_id: data?.operator_conversation_id ?? null,
+    draft_replies: data?.draft_replies ?? true,
   };
 }
 
@@ -56,7 +58,7 @@ export async function setState(db: SupabaseClient, accountId: string, patch: Rec
 }
 
 async function reply(db: SupabaseClient, accountId: string, conversationId: string, text: string) {
-  await sendMessageToConversation(db, accountId, { conversationId, messageType: 'text', contentText: text.slice(0, 4000) });
+  await noteToOperator(db, accountId, conversationId, text, 'reply');
 }
 
 async function openTasks(db: SupabaseClient, accountId: string): Promise<TaskRow[]> {

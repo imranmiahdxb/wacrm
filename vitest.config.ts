@@ -16,6 +16,8 @@ export default defineConfig({
       ENCRYPTION_KEY:
         "0000000000000000000000000000000000000000000000000000000000000000",
       META_APP_SECRET: "test-meta-app-secret",
+      // Sending is off by default (read-only); tests exercise the send paths.
+      WHATSAPP_SENDING: "on",
     },
     clearMocks: true,
   },

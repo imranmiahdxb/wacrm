@@ -10,7 +10,7 @@
 import { NextResponse } from 'next/server';
 import { timingSafeEqual } from 'node:crypto';
 import { supabaseAdmin } from '@/lib/ai/admin-client';
-import { sendMessageToConversation } from '@/lib/whatsapp/send-message';
+import { noteToOperator } from '@/lib/hermes/outbox';
 import { runFollowupSweep } from '@/lib/hermes/followup';
 
 function authorized(request: Request): boolean {
@@ -52,16 +52,14 @@ export async function GET(request: Request) {
         (p) => p.kind === 'distress_sale' || (Array.isArray(p.matches) && p.matches.length > 0),
       ).length;
       results.push({ account_id: a.account_id, chases, due: count ?? 0 });
-      if (a.operator_conversation_id && ((count ?? 0) > 0 || marketHits > 0)) {
+      if ((count ?? 0) > 0 || marketHits > 0) {
         try {
-          await sendMessageToConversation(db, a.account_id, {
-            conversationId: a.operator_conversation_id,
-            messageType: 'text',
-            contentText:
+          await noteToOperator(db, a.account_id, a.operator_conversation_id ?? null,
               `Morning. ${count} things due today${chases ? `, including ${chases} follow-ups I've drafted` : ''}.` +
               (marketHits ? ` ${marketHits} deals or matches from your groups overnight are in the Market feed.` : '') +
-              ' Say "next" when you\'re ready.',
-          });
+              ' Your Send list is ready in the CRM.',
+            'morning',
+          );
         } catch {
           // Outside WhatsApp's 24-hour window the nudge can't be sent as text; the tasks are still waiting.
         }

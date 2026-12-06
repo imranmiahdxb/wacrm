@@ -43,7 +43,8 @@
     "menuSettings": "Configurações",
     "menuSignOut": "Sair",
     "owners": "Proprietários",
-    "market": "Mercado"
+    "market": "Mercado",
+    "send": "Para enviar"
   },
   "Header": {
     "dashboard": "Painel",
@@ -62,7 +63,8 @@
     "menuSettings": "Configurações",
     "menuSignOut": "Sair",
     "owners": "Proprietários",
-    "market": "Mercado"
+    "market": "Mercado",
+    "send": "Para enviar"
   },
   "ModeToggle": {
     "switchMode": "Mudar para o modo {mode}"
@@ -3034,5 +3036,23 @@
       "buyer_requirement": "Compradores",
       "tenant_requirement": "Inquilinos"
     }
+  },
+  "SendList": {
+    "title": "Para enviar",
+    "subtitle": "Tudo o que foi redigido para você. Nada é enviado daqui: toque em Abrir no WhatsApp, revise e envie pelo seu celular.",
+    "empty": "Nada para enviar agora.",
+    "section": {
+      "replies": "Respostas",
+      "followups": "Acompanhamentos",
+      "prospecting": "Prospecção: contratos encerrados e indicações"
+    },
+    "urgent": "Urgente",
+    "open": "Abrir no WhatsApp",
+    "sent": "Enviado",
+    "tomorrow": "Amanhã",
+    "notInterested": "Sem interesse",
+    "failed": "Não foi possível atualizar. Tente novamente.",
+    "chaseTitle": "Sem resposta de {name}? Retomar",
+    "chaseReason": "Você enviou: {text}"
   }
 }

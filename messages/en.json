@@ -43,7 +43,8 @@
     "menuSettings": "Settings",
     "menuSignOut": "Sign out",
     "owners": "Owners",
-    "market": "Market"
+    "market": "Market",
+    "send": "Send list"
   },
   "Header": {
     "dashboard": "Dashboard",
@@ -62,7 +63,8 @@
     "menuSettings": "Settings",
     "menuSignOut": "Sign out",
     "owners": "Owners",
-    "market": "Market"
+    "market": "Market",
+    "send": "Send list"
   },
   "ModeToggle": {
     "switchMode": "Switch to {mode} mode"
@@ -3034,5 +3036,23 @@
       "buyer_requirement": "Buyers",
       "tenant_requirement": "Tenants"
     }
+  },
+  "SendList": {
+    "title": "Send list",
+    "subtitle": "Everything drafted for you. Nothing is sent from here: tap Open in WhatsApp, check it, and press send on your phone.",
+    "empty": "Nothing to send right now.",
+    "section": {
+      "replies": "Replies",
+      "followups": "Follow-ups",
+      "prospecting": "Prospecting: ended leases and referrals"
+    },
+    "urgent": "Urgent",
+    "open": "Open in WhatsApp",
+    "sent": "Sent",
+    "tomorrow": "Tomorrow",
+    "notInterested": "Not interested",
+    "failed": "Couldn't update that. Try again.",
+    "chaseTitle": "No reply from {name}? Chase",
+    "chaseReason": "You sent: {text}"
   }
 }

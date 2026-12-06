@@ -43,7 +43,8 @@
     "menuSettings": "Configuración",
     "menuSignOut": "Cerrar sesión",
     "owners": "Propietarios",
-    "market": "Mercado"
+    "market": "Mercado",
+    "send": "Para enviar"
   },
   "Header": {
     "dashboard": "Panel",
@@ -62,7 +63,8 @@
     "menuSettings": "Configuración",
     "menuSignOut": "Cerrar sesión",
     "owners": "Propietarios",
-    "market": "Mercado"
+    "market": "Mercado",
+    "send": "Para enviar"
   },
   "ModeToggle": {
     "switchMode": "Cambiar al modo {mode}"
@@ -3034,5 +3036,23 @@
       "buyer_requirement": "Compradores",
       "tenant_requirement": "Inquilinos"
     }
+  },
+  "SendList": {
+    "title": "Para enviar",
+    "subtitle": "Todo lo redactado para ti. Desde aquí no se envía nada: toca Abrir en WhatsApp, revísalo y envíalo desde tu teléfono.",
+    "empty": "No hay nada para enviar ahora.",
+    "section": {
+      "replies": "Respuestas",
+      "followups": "Seguimientos",
+      "prospecting": "Prospección: contratos terminados y referidos"
+    },
+    "urgent": "Urgente",
+    "open": "Abrir en WhatsApp",
+    "sent": "Enviado",
+    "tomorrow": "Mañana",
+    "notInterested": "No le interesa",
+    "failed": "No se pudo actualizar. Inténtalo de nuevo.",
+    "chaseTitle": "¿Sin respuesta de {name}? Insistir",
+    "chaseReason": "Enviaste: {text}"
   }
 }

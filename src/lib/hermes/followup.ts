@@ -16,6 +16,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { loadAiConfig } from '@/lib/ai/config';
 import { generateReply } from '@/lib/ai/generate';
 import { sendMessageToConversation } from '@/lib/whatsapp/send-message';
+import { isReadOnly } from '@/lib/whatsapp/read-only';
 import { DEFAULT_CALLBACK_RULES, type Temperature } from './callbacks';
 import { loadContactBrief } from './brief';
 import { pickExamples } from './style';
@@ -168,6 +169,7 @@ export async function sendFollowup(
   template: { name: string | null; language: string },
   now = new Date(),
 ): Promise<string> {
+  if (isReadOnly()) return "Read-only mode: nothing is sent from here. It's on your Send list. Open it there and send it from your phone.";
   if (!task.contact_id) return 'This task has no contact to message.';
   const text = (overrideText ?? task.draft_message ?? '').trim();
   if (!text) return 'There is no message to send. Reply "send: <your message>".';

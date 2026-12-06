@@ -16,7 +16,8 @@
 import { NextResponse } from 'next/server';
 import { verifySignatureHeader } from '@/lib/webhooks/sign';
 import { supabaseAdmin } from '@/lib/ai/admin-client';
-import { sendMessageToConversation } from '@/lib/whatsapp/send-message';
+import { noteToOperator } from '@/lib/hermes/outbox';
+import { isReadOnly } from '@/lib/whatsapp/read-only';
 import { endCover, handleOperatorMessage, loadSettings, samePhone, type Settings } from '@/lib/hermes/assistant';
 import { coverActive, handleCoverMessage } from '@/lib/hermes/cover';
 import { importStyleExport, MAX_EXPORT_BYTES } from '@/lib/hermes/style-store';
@@ -30,7 +31,7 @@ interface Delivery {
 }
 
 async function say(db: SupabaseClient, accountId: string, conversationId: string, text: string) {
-  await sendMessageToConversation(db, accountId, { conversationId, messageType: 'text', contentText: text });
+  await noteToOperator(db, accountId, conversationId, text, 'reply');
 }
 
 /** Imports a chat export the operator sent as a document. Only our own storage URLs are fetched. */
@@ -123,8 +124,12 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true });
     }
 
-    if (coverActive(settings.cover_until) && d.content_type === 'text' && d.text?.trim()) {
-      await handleCoverMessage(db, accountId, settings, d.conversation_id, d.contact_id, d.text);
+    if (d.content_type === 'text' && d.text?.trim()) {
+      const covering = coverActive(settings.cover_until);
+      // Read-only: every pipeline client's message gets a drafted reply on the Send list.
+      if (covering || (isReadOnly() && settings.draft_replies)) {
+        await handleCoverMessage(db, accountId, settings, d.conversation_id, d.contact_id, d.text, { pipelineOnly: !covering });
+      }
     }
   } catch (err) {
     console.error('[hermes/webhook] failed:', (err as Error).message);

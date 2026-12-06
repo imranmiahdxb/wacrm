@@ -43,7 +43,8 @@
     "menuSettings": "설정",
     "menuSignOut": "로그아웃",
     "owners": "소유주",
-    "market": "마켓"
+    "market": "마켓",
+    "send": "보낼 메시지"
   },
   "Header": {
     "dashboard": "대시보드",
@@ -62,7 +63,8 @@
     "menuSettings": "설정",
     "menuSignOut": "로그아웃",
     "owners": "소유주",
-    "market": "마켓"
+    "market": "마켓",
+    "send": "보낼 메시지"
   },
   "ModeToggle": {
     "switchMode": "{mode} 모드로 전환"
@@ -3034,5 +3036,23 @@
       "buyer_requirement": "매수자",
       "tenant_requirement": "임차인"
     }
+  },
+  "SendList": {
+    "title": "보낼 메시지",
+    "subtitle": "대신 작성해 둔 메시지입니다. 여기서는 아무것도 보내지 않습니다. WhatsApp에서 열기를 누르고 확인한 뒤 휴대폰에서 보내세요.",
+    "empty": "지금 보낼 메시지가 없습니다.",
+    "section": {
+      "replies": "답장",
+      "followups": "후속 연락",
+      "prospecting": "영업: 종료된 임대 및 소개"
+    },
+    "urgent": "긴급",
+    "open": "WhatsApp에서 열기",
+    "sent": "보냄",
+    "tomorrow": "내일",
+    "notInterested": "관심 없음",
+    "failed": "업데이트하지 못했습니다. 다시 시도하세요.",
+    "chaseTitle": "{name} 님이 답이 없나요? 다시 연락",
+    "chaseReason": "보낸 메시지: {text}"
   }
 }

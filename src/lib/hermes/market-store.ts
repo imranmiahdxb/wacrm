@@ -5,7 +5,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { loadAiConfig } from '@/lib/ai/config';
 import { generateReply } from '@/lib/ai/generate';
-import { sendMessageToConversation } from '@/lib/whatsapp/send-message';
+import { noteToOperator } from './outbox';
 import {
   buildMarketPrompt,
   formatAlert,
@@ -173,9 +173,9 @@ export async function ingestGroupMessages(
       reqMatches,
       unitMatches,
     });
-    if (alert && settings?.operator_conversation_id) {
+    if (alert) {
       try {
-        await sendMessageToConversation(db, accountId, { conversationId: settings.operator_conversation_id, messageType: 'text', contentText: alert });
+        await noteToOperator(db, accountId, settings?.operator_conversation_id ?? null, alert, 'market');
         await db.from('group_posts').update({ alerted_at: new Date().toISOString() }).eq('account_id', accountId).eq('id', p.id);
         alerts++;
       } catch {
