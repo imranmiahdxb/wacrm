@@ -45,7 +45,8 @@
     "owners": "소유주",
     "market": "마켓",
     "send": "보낼 메시지",
-    "todo": "할 일"
+    "todo": "할 일",
+    "calendar": "캘린더"
   },
   "Header": {
     "dashboard": "대시보드",
@@ -66,7 +67,8 @@
     "owners": "소유주",
     "market": "마켓",
     "send": "보낼 메시지",
-    "todo": "할 일"
+    "todo": "할 일",
+    "calendar": "캘린더"
   },
   "ModeToggle": {
     "switchMode": "{mode} 모드로 전환"
@@ -3104,12 +3106,15 @@
     "plus1w": "+1주",
     "draft": "초안",
     "failed": "업데이트하지 못했습니다. 다시 시도하세요.",
-    "calendarTitle": "내 캘린더에서",
+    "calendarTitle": "Google 캘린더",
     "calendarDesc": "한 번 구독하면 모든 후속 연락이 알림과 함께 캘린더에 표시됩니다. 새 항목은 자동으로 나타나고 끝난 항목은 사라집니다.",
     "addApple": "iPhone / Mac 캘린더에 추가",
     "copyGoogle": "Google 캘린더용 링크 복사",
     "copied": "링크 복사됨",
-    "googleHow": "컴퓨터의 Google 캘린더: 다른 캘린더 → + → URL로 추가 → 붙여넣기. 이 링크는 비공개로 보관하세요. 링크가 있으면 누구나 할 일을 볼 수 있습니다."
+    "googleHow": "컴퓨터의 Google 캘린더: 다른 캘린더 → + → URL로 추가 → 붙여넣기. 이 링크는 비공개로 보관하세요. 링크가 있으면 누구나 할 일을 볼 수 있습니다.",
+    "calendarLink": "Google 캘린더를 연결하거나 캘린더 페이지에서 이번 주를 보세요.",
+    "openCalendar": "캘린더 열기",
+    "otherCalendars": "iPhone이나 Mac 캘린더를 쓰시나요?"
   },
   "ClientNotes": {
     "title": "AI 메모",
@@ -3130,6 +3135,53 @@
       "warm": "따뜻함",
       "nurture": "육성",
       "cold": "차가움"
+    },
+    "lead": {
+      "buying": "매수",
+      "renting": "임차",
+      "lookingFor": "찾는 조건",
+      "openToOthers": "다른 매물도 가능",
+      "portal": "{portal} 매물 {ref}"
+    }
+  },
+  "Calendar": {
+    "title": "캘린더",
+    "subtitle": "이번 주: CRM 후속 조치와 뷰잉을 Google 캘린더 일정과 함께 봅니다.",
+    "connectTitle": "Google 캘린더 연결",
+    "connectPoint1": "모든 후속 조치, 콜백, 뷰잉이 Google의 \"Hermes CRM\" 캘린더에 알림과 함께 바로 들어갑니다.",
+    "connectPoint2": "여기서 완료하거나 미루면 Google도 바뀝니다. Google에서 옮기면 CRM도 옮겨집니다.",
+    "connectPoint3": "회의와 다른 일정도 여기에 보입니다. CRM은 자체 \"Hermes CRM\" 캘린더만 변경합니다.",
+    "connect": "Google 캘린더 연결",
+    "notSetUp": "이 CRM에는 아직 Google 로그인이 설정되지 않았습니다.",
+    "connectedAs": "Google 캘린더: {email}",
+    "syncNow": "지금 동기화",
+    "synced": "캘린더 동기화됨",
+    "syncFailed": "동기화하지 못했습니다. 다시 시도하세요.",
+    "disconnect": "연결 해제",
+    "disconnectConfirm": "Google 캘린더 연결을 해제할까요? \"Hermes CRM\" 캘린더는 Google에 남으며 거기서 삭제할 수 있습니다.",
+    "disconnected": "Google 캘린더 연결 해제됨",
+    "problem": "Google 캘린더 문제: {error}",
+    "reconnect": "다시 연결",
+    "prevWeek": "이전 주",
+    "nextWeek": "다음 주",
+    "today": "오늘",
+    "todayTag": "오늘",
+    "nothing": "일정 없음.",
+    "crmTag": "CRM",
+    "open": "열기",
+    "plus1d": "+1일",
+    "done": "완료",
+    "allDay": "종일",
+    "openInGoogle": "Google 캘린더에서 열기",
+    "failed": "업데이트하지 못했습니다. 다시 시도하세요.",
+    "flash": {
+      "connected": "Google 캘린더가 연결되었습니다. 후속 조치가 추가되고 있습니다.",
+      "cancelled": "Google 캘린더가 연결되지 않았습니다.",
+      "expired": "시간이 너무 오래 걸렸습니다. 다시 연결하세요.",
+      "no_offline": "Google이 지속 접근 권한을 주지 않았습니다. 다시 연결하세요.",
+      "missing_permission": "Google 화면에서 캘린더 권한을 선택한 후 다시 시도하세요.",
+      "not_set_up": "이 CRM에는 아직 Google 로그인이 설정되지 않았습니다.",
+      "failed": "Google 캘린더를 연결하지 못했습니다. 다시 시도하세요."
     }
   }
 }

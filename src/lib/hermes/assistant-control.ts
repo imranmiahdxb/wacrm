@@ -6,6 +6,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { loadSettings } from '@/lib/hermes/assistant';
 import { refreshClientSummary } from '@/lib/hermes/client-summary';
+import { analyzeLead } from '@/lib/hermes/lead-intel';
 import { handleCoverMessage } from '@/lib/hermes/cover';
 import { buildSendList, type SendItem, type SendListRow } from '@/lib/hermes/send-list';
 import { READER_ONLINE_MS } from '@/lib/hermes/reply-outbox';
@@ -118,6 +119,7 @@ export async function refreshNotes(db: SupabaseClient, accountId: string, contac
   const summary = await refreshClientSummary(db, accountId, contactId, convId, {
     operatorName: settings.operator_name, timezone: settings.timezone, force: true,
   });
+  await analyzeLead(db, accountId, contactId, convId, { operatorName: settings.operator_name, timezone: settings.timezone });
   if (!summary) return { ok: false, error: 'Could not write notes (is the AI key set?)', status: 502 };
   return { ok: true, summary };
 }

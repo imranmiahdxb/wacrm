@@ -23,6 +23,7 @@ import { coverActive, handleCoverMessage } from './cover';
 import { importStyleExport, MAX_EXPORT_BYTES } from './style-store';
 import { autoSortContact } from './auto-sort';
 import { refreshClientSummary } from './client-summary';
+import { analyzeLead, extractPortalLinks, mightMatter } from './lead-intel';
 
 export interface InboundEvent {
   conversation_id: string;
@@ -176,6 +177,17 @@ export async function handleHermesInbound(
     operatorName: settings.operator_name,
     timezone: settings.timezone,
   });
+
+  // Portal leads, viewings, budget and move-in: picked up as they're discussed.
+  if (d.content_type === 'text' && d.text && (mightMatter(d.text) || extractPortalLinks(d.text).length)) {
+    const { data: who } = await db.from('contacts').select('contact_type').eq('id', d.contact_id).maybeSingle();
+    if (who?.contact_type !== 'other') {
+      await analyzeLead(db, accountId, d.contact_id, d.conversation_id, {
+        operatorName: settings.operator_name,
+        timezone: settings.timezone,
+      });
+    }
+  }
 
   if (d.content_type === 'text' && d.text?.trim()) {
     const covering = coverActive(settings.cover_until);

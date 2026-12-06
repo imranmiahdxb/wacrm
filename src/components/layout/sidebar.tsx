@@ -8,6 +8,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { useTotalUnread } from "@/hooks/use-total-unread";
 import { useUnreadNotifications } from "@/hooks/use-unread-notifications";
 import {
+  CalendarDays,
   ListTodo,
   Building2,
   Radar,
@@ -98,6 +99,7 @@ const navItems: NavItem[] = [
   { href: "/inbox", labelKey: "inbox", icon: MessageSquare },
   { href: "/send", labelKey: "send", icon: Send },
   { href: "/todo", labelKey: "todo", icon: ListTodo },
+  { href: "/calendar", labelKey: "calendar", icon: CalendarDays },
   { href: "/notifications", labelKey: "notifications", icon: Bell },
   { href: "/contacts", labelKey: "contacts", icon: Users },
   { href: "/owners", labelKey: "owners", icon: Building2 },

@@ -45,7 +45,8 @@
     "owners": "Proprietários",
     "market": "Mercado",
     "send": "Para enviar",
-    "todo": "Tarefas"
+    "todo": "Tarefas",
+    "calendar": "Calendário"
   },
   "Header": {
     "dashboard": "Painel",
@@ -66,7 +67,8 @@
     "owners": "Proprietários",
     "market": "Mercado",
     "send": "Para enviar",
-    "todo": "Tarefas"
+    "todo": "Tarefas",
+    "calendar": "Calendário"
   },
   "ModeToggle": {
     "switchMode": "Mudar para o modo {mode}"
@@ -3104,12 +3106,15 @@
     "plus1w": "+1 semana",
     "draft": "Rascunho",
     "failed": "Não foi possível atualizar. Tente novamente.",
-    "calendarTitle": "No seu calendário",
+    "calendarTitle": "Google Agenda",
     "calendarDesc": "Assine uma vez e cada acompanhamento aparece no seu calendário com lembrete. Novos aparecem e os concluídos somem sozinhos.",
     "addApple": "Adicionar ao Calendário do iPhone / Mac",
     "copyGoogle": "Copiar link para o Google Agenda",
     "copied": "Link copiado",
-    "googleHow": "Google Agenda no computador: Outras agendas → + → Do URL → colar. Mantenha este link privado: quem tiver o link vê suas tarefas."
+    "googleHow": "Google Agenda no computador: Outras agendas → + → Do URL → colar. Mantenha este link privado: quem tiver o link vê suas tarefas.",
+    "calendarLink": "Conecte o Google Agenda ou veja sua semana na página Calendário.",
+    "openCalendar": "Abrir calendário",
+    "otherCalendars": "Usa o Calendário do iPhone ou Mac?"
   },
   "ClientNotes": {
     "title": "Notas da IA",
@@ -3130,6 +3135,53 @@
       "warm": "Morno",
       "nurture": "Nutrir",
       "cold": "Frio"
+    },
+    "lead": {
+      "buying": "Compra",
+      "renting": "Aluguel",
+      "lookingFor": "Procura",
+      "openToOthers": "aberto a outras opções",
+      "portal": "Anúncio {portal} {ref}"
+    }
+  },
+  "Calendar": {
+    "title": "Calendário",
+    "subtitle": "Sua semana: acompanhamentos e visitas do CRM ao lado de tudo no seu Google Agenda.",
+    "connectTitle": "Conectar Google Agenda",
+    "connectPoint1": "Cada acompanhamento, retorno e visita entra na hora numa agenda \"Hermes CRM\" no Google, com lembrete.",
+    "connectPoint2": "Marque como feito ou adie aqui e o Google atualiza. Mova no Google e o CRM também move.",
+    "connectPoint3": "Suas reuniões e outros eventos aparecem aqui também. O CRM só altera a própria agenda \"Hermes CRM\".",
+    "connect": "Conectar Google Agenda",
+    "notSetUp": "O login do Google ainda não está configurado neste CRM.",
+    "connectedAs": "Google Agenda: {email}",
+    "syncNow": "Sincronizar",
+    "synced": "Agenda sincronizada",
+    "syncFailed": "Não foi possível sincronizar. Tente de novo.",
+    "disconnect": "Desconectar",
+    "disconnectConfirm": "Desconectar o Google Agenda? A agenda \"Hermes CRM\" continua no Google; você pode apagá-la lá.",
+    "disconnected": "Google Agenda desconectado",
+    "problem": "Problema com o Google Agenda: {error}",
+    "reconnect": "Conectar de novo",
+    "prevWeek": "Semana anterior",
+    "nextWeek": "Próxima semana",
+    "today": "Hoje",
+    "todayTag": "hoje",
+    "nothing": "Nada marcado.",
+    "crmTag": "CRM",
+    "open": "Abrir",
+    "plus1d": "+1 dia",
+    "done": "Feito",
+    "allDay": "Dia inteiro",
+    "openInGoogle": "Abrir no Google Agenda",
+    "failed": "Não foi possível atualizar. Tente de novo.",
+    "flash": {
+      "connected": "Google Agenda conectado. Seus acompanhamentos já estão sendo adicionados.",
+      "cancelled": "O Google Agenda não foi conectado.",
+      "expired": "Demorou demais. Tente conectar de novo.",
+      "no_offline": "O Google não deu acesso permanente. Tente conectar de novo.",
+      "missing_permission": "Marque a permissão de agenda na tela do Google e tente de novo.",
+      "not_set_up": "O login do Google ainda não está configurado neste CRM.",
+      "failed": "Não foi possível conectar o Google Agenda. Tente de novo."
     }
   }
 }

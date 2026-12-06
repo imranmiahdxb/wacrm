@@ -1,0 +1,286 @@
+// ============================================================
+// Lead intelligence: reads a chat and pulls out what a broker would
+// note down.
+//   • portal leads: Bayut / Property Finder / Dubizzle links, and which
+//     listing they came in on;
+//   • what they want: rent or buy, areas, buildings, bedrooms, budget,
+//     move-in date, cheques, furnishing (also when they ask about other
+//     properties);
+//   • viewings: proposed, confirmed, moved or cancelled, with the date
+//     and time in Imran's time zone.
+// Confirmed and proposed viewings become "viewing" to-dos (so they're
+// on the Calendar and in Google), each with a "how did it go?" follow-up
+// two hours later. A moved viewing moves its to-do; a cancelled one is
+// cancelled.
+// ============================================================
+
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { loadAiConfig } from '@/lib/ai/config';
+import { generateReply } from '@/lib/ai/generate';
+import { transcript, type TranscriptRow } from './client-summary';
+import { localToUtcIso } from './tasks';
+
+export const LEAD_MESSAGES = 80;
+
+// ------------------------------------------------------------
+// Portal links
+// ------------------------------------------------------------
+
+export interface PortalLink {
+  portal: 'bayut' | 'propertyfinder' | 'dubizzle';
+  url: string;
+  ref: string | null;
+}
+
+const PORTALS: { portal: PortalLink['portal']; host: RegExp; ref: RegExp }[] = [
+  { portal: 'bayut', host: /(^|\.)bayut\.com$/i, ref: /details-(\d+)/i },
+  { portal: 'propertyfinder', host: /(^|\.)propertyfinder\.ae$/i, ref: /-(\d{5,})\.html|\/(\d{5,})(?:[/?#]|$)/i },
+  { portal: 'dubizzle', host: /(^|\.)dubizzle\.com$/i, ref: /-(\d{5,})(?:[/?#.]|$)|\/(\d{5,})(?:[/?#]|$)/i },
+];
+
+export function extractPortalLinks(text: string): PortalLink[] {
+  const out: PortalLink[] = [];
+  for (const raw of text.match(/https?:\/\/[^\s<>"')]+/gi) ?? []) {
+    let u: URL;
+    try { u = new URL(raw.replace(/[.,;!?]+$/, '')); } catch { continue; }
+    const p = PORTALS.find((x) => x.host.test(u.hostname));
+    if (!p) continue;
+    const m = u.pathname.match(p.ref);
+    const url = `${u.origin}${u.pathname}`;
+    if (!out.some((o) => o.url === url)) out.push({ portal: p.portal, url, ref: m ? (m[1] ?? m[2] ?? null) : null });
+  }
+  return out;
+}
+
+/** Cheap gate before spending AI on a message. */
+export function mightMatter(text: string): boolean {
+  return /bayut|propertyfinder|property finder|dubizzle|view|viewing|visit|see (it|the|unit|apartment|flat|villa)|show you|available|tomorrow|today|tonight|morning|afternoon|evening|monday|tuesday|wednesday|thursday|friday|saturday|sunday|\b\d{1,2}(:|\.)\d{2}\b|\b\d{1,2} ?(am|pm)\b|budget|move|cheque|bed|br\b|studio|furnished|rent|buy|price|aed|\bk\b|\d{2,3}k/i.test(text);
+}
+
+// ------------------------------------------------------------
+// What the model returns
+// ------------------------------------------------------------
+
+export interface Viewing {
+  date: string; // YYYY-MM-DD
+  time: string | null; // HH:mm, his time zone
+  place: string;
+  status: 'proposed' | 'confirmed' | 'cancelled' | 'done';
+}
+
+export interface LeadInfo {
+  purpose: 'rent' | 'buy' | null;
+  enquired_about: string | null;
+  areas: string[];
+  buildings: string[];
+  bedrooms: string | null;
+  budget: string | null;
+  move_in: string | null;
+  cheques: string | null;
+  furnishing: string | null;
+  other: string | null;
+  wants_other_options: boolean;
+  viewings: Viewing[];
+  portal_links: PortalLink[];
+}
+
+export function buildLeadPrompt(operatorName: string, todayLine: string): string {
+  return `You read WhatsApp chats for ${operatorName}, a Dubai real estate broker, and note what matters about the lead. Now is ${todayLine} (Dubai time).
+Leads often start with a Bayut, Property Finder or Dubizzle link to a listing. Viewings, prices, move-in dates and searches for other properties come up later in the chat.
+
+Return ONLY JSON, no markdown:
+{"purpose":"rent"|"buy"|null,
+ "enquired_about":"the listing or unit they first asked about, e.g. 'Burj Crown 2304, 1BR, 120k'" or null,
+ "areas":[...], "buildings":[...],
+ "bedrooms":"e.g. 1BR, 2-3BR, studio" or null,
+ "budget":"in their words with the number, e.g. 'up to AED 130k/yr'" or null,
+ "move_in":"date as YYYY-MM-DD if you can tell, else their words" or null,
+ "cheques":"e.g. 4 cheques" or null,
+ "furnishing":"furnished"|"unfurnished"|"either"|null,
+ "other":"anything else they need (pets, parking, view, floor)" or null,
+ "wants_other_options":true if they asked about or are open to other properties than the one they enquired about,
+ "viewings":[{"date":"YYYY-MM-DD","time":"HH:mm" or null,"place":"building and unit, or what is being viewed","status":"proposed"|"confirmed"|"cancelled"|"done"}]}
+
+Viewings: list every viewing discussed, latest state only, one entry per viewing (if a viewing was moved, give only the new date). "confirmed" means both sides agreed a day; "proposed" means suggested but not agreed. Work out real dates from words like "tomorrow" or "Saturday" using the message's date. Times are Dubai time, 24h.
+Only what the chat says. Never invent numbers, names, dates or units. Use [] and null when unknown.`;
+}
+
+const STATUSES = new Set(['proposed', 'confirmed', 'cancelled', 'done']);
+const str = (v: unknown, max = 200) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
+const list = (v: unknown) => (Array.isArray(v) ? v.map((x) => str(x, 80)).filter((x): x is string => Boolean(x)).slice(0, 10) : []);
+
+export function parseLeadInfo(raw: string, links: PortalLink[]): LeadInfo | null {
+  const m = raw.match(/\{[\s\S]*\}/);
+  if (!m) return null;
+  let j: Record<string, unknown>;
+  try { j = JSON.parse(m[0]) as Record<string, unknown>; } catch { return null; }
+  const viewings: Viewing[] = [];
+  for (const v of Array.isArray(j.viewings) ? j.viewings : []) {
+    const x = v as Record<string, unknown>;
+    const date = typeof x.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x.date) ? x.date : null;
+    const time = typeof x.time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(x.time) ? x.time : null;
+    const status = typeof x.status === 'string' && STATUSES.has(x.status) ? (x.status as Viewing['status']) : null;
+    if (!date || !status) continue;
+    viewings.push({ date, time, place: str(x.place, 120) ?? 'the property', status });
+  }
+  const purpose = j.purpose === 'rent' || j.purpose === 'buy' ? j.purpose : null;
+  const furnishing = str(j.furnishing, 20);
+  return {
+    purpose,
+    enquired_about: str(j.enquired_about),
+    areas: list(j.areas),
+    buildings: list(j.buildings),
+    bedrooms: str(j.bedrooms, 40),
+    budget: str(j.budget, 80),
+    move_in: str(j.move_in, 60),
+    cheques: str(j.cheques, 40),
+    furnishing: furnishing && ['furnished', 'unfurnished', 'either'].includes(furnishing) ? furnishing : null,
+    other: str(j.other, 300),
+    wants_other_options: j.wants_other_options === true,
+    viewings: viewings.slice(0, 10),
+    portal_links: links,
+  };
+}
+
+// ------------------------------------------------------------
+// Viewings → to-dos (pure planning, then the writes)
+// ------------------------------------------------------------
+
+export function viewingKey(v: Pick<Viewing, 'date' | 'place'>): string {
+  return `${v.date}|${v.place.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()}`;
+}
+
+export interface ExistingViewingTask {
+  id: string;
+  viewing_key: string | null;
+  due_at: string;
+  status: string;
+  title: string;
+}
+
+export interface ViewingPlan {
+  create: { key: string; title: string; due_at: string; priority: number; reason: string; after: boolean }[];
+  update: { id: string; title: string; due_at: string }[];
+  cancel: string[];
+}
+
+export function planViewings(
+  viewings: Viewing[],
+  existing: ExistingViewingTask[],
+  ctx: { timezone: string; now: Date; who: string; details: string },
+): ViewingPlan {
+  const plan: ViewingPlan = { create: [], update: [], cancel: [] };
+  const live = new Map<string, Viewing>();
+  for (const v of viewings) if (v.status === 'proposed' || v.status === 'confirmed') live.set(viewingKey(v), v);
+  const cancelled = new Set(viewings.filter((v) => v.status === 'cancelled').map(viewingKey));
+  const open = existing.filter((e) => e.status === 'open' && e.viewing_key);
+
+  for (const [key, v] of live) {
+    const due = localToUtcIso(v.date, v.time ?? '12:00', ctx.timezone);
+    if (Date.parse(due) < ctx.now.getTime() - 2 * 3600_000) continue; // already happened
+    const title = `Viewing: ${v.place}${v.status === 'proposed' ? ' (to confirm)' : ''}${v.time ? '' : ' (time TBC)'}`;
+    const mine = open.find((e) => e.viewing_key === key);
+    if (mine) {
+      if (mine.title !== title || Math.abs(Date.parse(mine.due_at) - Date.parse(due)) > 60_000) plan.update.push({ id: mine.id, title, due_at: due });
+    } else if (!existing.some((e) => e.viewing_key === key)) {
+      const soon = Date.parse(due) - ctx.now.getTime() < 2 * 86400_000;
+      plan.create.push({ key, title, due_at: due, priority: v.status === 'confirmed' && soon ? 1 : 2, reason: `With ${ctx.who}. ${ctx.details}`.trim(), after: false });
+    }
+    const afterKey = `${key}|after`;
+    const afterDue = new Date(Date.parse(due) + 2 * 3600_000).toISOString();
+    const after = open.find((e) => e.viewing_key === afterKey);
+    if (v.status === 'confirmed' && v.time) {
+      if (after) {
+        if (Math.abs(Date.parse(after.due_at) - Date.parse(afterDue)) > 60_000) plan.update.push({ id: after.id, title: after.title, due_at: afterDue });
+      } else if (!existing.some((e) => e.viewing_key === afterKey)) {
+        plan.create.push({ key: afterKey, title: `How did the viewing go? ${v.place}`, due_at: afterDue, priority: 2, reason: `Ask ${ctx.who} how the viewing went, then update the owner.`, after: true });
+      }
+    }
+  }
+  // Cancelled in the chat, or moved to another day (same place, new date). A viewing that's
+  // simply missing from this read is left alone: older messages may be outside the window.
+  const placeOf = (key: string) => key.slice(key.indexOf('|') + 1);
+  const livePlaces = new Set([...live.keys()].map(placeOf));
+  for (const e of open) {
+    const base = e.viewing_key!.replace(/\|after$/, '');
+    const moved = !live.has(base) && livePlaces.has(placeOf(base));
+    if (cancelled.has(base) || moved) plan.cancel.push(e.id);
+  }
+  return plan;
+}
+
+function detailsLine(info: LeadInfo): string {
+  return [
+    info.enquired_about && `Enquired about ${info.enquired_about}.`,
+    info.budget && `Budget ${info.budget}.`,
+    info.move_in && `Move-in ${info.move_in}.`,
+    info.cheques && `${info.cheques}.`,
+    info.portal_links[0] && `Lead from ${info.portal_links[0].portal === 'propertyfinder' ? 'Property Finder' : info.portal_links[0].portal[0].toUpperCase() + info.portal_links[0].portal.slice(1)}: ${info.portal_links[0].url}`,
+  ].filter(Boolean).join(' ');
+}
+
+// ------------------------------------------------------------
+// The run
+// ------------------------------------------------------------
+
+export async function analyzeLead(
+  db: SupabaseClient,
+  accountId: string,
+  contactId: string,
+  conversationId: string,
+  opts: { operatorName: string; timezone: string; now?: Date },
+): Promise<LeadInfo | null> {
+  const now = opts.now ?? new Date();
+  try {
+    const config = await loadAiConfig(db, accountId, { requireActive: false });
+    if (!config) return null;
+    const [{ data: rows }, { data: contact }, { count }] = await Promise.all([
+      db.from('messages').select('sender_type, content_text, created_at').eq('conversation_id', conversationId)
+        .eq('content_type', 'text').order('created_at', { ascending: false }).limit(LEAD_MESSAGES),
+      db.from('contacts').select('name, phone').eq('account_id', accountId).eq('id', contactId).maybeSingle(),
+      db.from('messages').select('id', { count: 'exact', head: true }).eq('conversation_id', conversationId),
+    ]);
+    const chat = ((rows ?? []) as TranscriptRow[]).reverse();
+    const text = transcript(chat, opts.operatorName, opts.timezone);
+    if (!text) {
+      await db.from('contacts').update({ lead_info_at: now.toISOString(), lead_check_needed: false }).eq('account_id', accountId).eq('id', contactId);
+      return null;
+    }
+    const links = extractPortalLinks(chat.map((r) => r.content_text ?? '').join('\n'));
+    const todayLine = now.toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: opts.timezone });
+    const result = await generateReply({
+      config,
+      systemPrompt: buildLeadPrompt(opts.operatorName, todayLine),
+      messages: [{ role: 'user', content: `CONVERSATION (oldest first):\n${text}` }],
+    });
+    const info = parseLeadInfo(result.text, links);
+    if (!info) return null;
+
+    await db.from('contacts').update({
+      lead_info: info, lead_info_at: now.toISOString(), lead_info_messages: count ?? 0, lead_check_needed: false,
+    }).eq('account_id', accountId).eq('id', contactId);
+
+    const { data: existing } = await db.from('tasks').select('id, viewing_key, due_at, status, title')
+      .eq('account_id', accountId).eq('contact_id', contactId).not('viewing_key', 'is', null).limit(100);
+    const who = (contact?.name as string | null) || (contact?.phone as string | null) || 'the client';
+    const plan = planViewings(info.viewings, (existing ?? []) as ExistingViewingTask[], { timezone: opts.timezone, now, who, details: detailsLine(info) });
+    for (const c of plan.create) {
+      await db.from('tasks').insert({
+        account_id: accountId, contact_id: contactId, type: c.after ? 'call' : 'viewing', title: c.title, reason: c.reason,
+        due_at: c.due_at, priority: c.priority, source: 'assistant', viewing_key: c.key,
+      });
+    }
+    for (const u of plan.update) await db.from('tasks').update({ title: u.title, due_at: u.due_at }).eq('id', u.id);
+    if (plan.cancel.length) await db.from('tasks').update({ status: 'cancelled', completed_at: now.toISOString() }).in('id', plan.cancel);
+    return info;
+  } catch (err) {
+    console.error('[hermes/lead] failed:', (err as Error).message);
+    return null;
+  }
+}
+
+/** Mark a chat for a look on the next tick (his own messages: he often confirms the viewing himself). */
+export async function flagLeadCheck(db: SupabaseClient, accountId: string, contactId: string, text: string | null): Promise<void> {
+  if (!text || !mightMatter(text)) return;
+  await db.from('contacts').update({ lead_check_needed: true }).eq('account_id', accountId).eq('id', contactId);
+}

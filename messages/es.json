@@ -45,7 +45,8 @@
     "owners": "Propietarios",
     "market": "Mercado",
     "send": "Para enviar",
-    "todo": "Pendientes"
+    "todo": "Pendientes",
+    "calendar": "Calendario"
   },
   "Header": {
     "dashboard": "Panel",
@@ -66,7 +67,8 @@
     "owners": "Propietarios",
     "market": "Mercado",
     "send": "Para enviar",
-    "todo": "Pendientes"
+    "todo": "Pendientes",
+    "calendar": "Calendario"
   },
   "ModeToggle": {
     "switchMode": "Cambiar al modo {mode}"
@@ -3104,12 +3106,15 @@
     "plus1w": "+1 semana",
     "draft": "Borrador",
     "failed": "No se pudo actualizar. Inténtalo de nuevo.",
-    "calendarTitle": "En tu calendario",
+    "calendarTitle": "Google Calendar",
     "calendarDesc": "Suscríbete una vez y cada seguimiento aparece en tu calendario con un aviso. Los nuevos aparecen y los terminados desaparecen solos.",
     "addApple": "Añadir al Calendario de iPhone / Mac",
     "copyGoogle": "Copiar enlace para Google Calendar",
     "copied": "Enlace copiado",
-    "googleHow": "Google Calendar en un ordenador: Otros calendarios → + → Desde URL → pegar. Mantén este enlace privado: quien lo tenga puede ver tus pendientes."
+    "googleHow": "Google Calendar en un ordenador: Otros calendarios → + → Desde URL → pegar. Mantén este enlace privado: quien lo tenga puede ver tus pendientes.",
+    "calendarLink": "Conecta Google Calendar o mira tu semana en la página Calendario.",
+    "openCalendar": "Abrir calendario",
+    "otherCalendars": "¿Usas el Calendario de iPhone o Mac?"
   },
   "ClientNotes": {
     "title": "Notas IA",
@@ -3130,6 +3135,53 @@
       "warm": "Tibio",
       "nurture": "Seguimiento",
       "cold": "Frío"
+    },
+    "lead": {
+      "buying": "Compra",
+      "renting": "Alquiler",
+      "lookingFor": "Busca",
+      "openToOthers": "abierto a otras opciones",
+      "portal": "Anuncio de {portal} {ref}"
+    }
+  },
+  "Calendar": {
+    "title": "Calendario",
+    "subtitle": "Tu semana: seguimientos y visitas del CRM junto a todo tu Google Calendar.",
+    "connectTitle": "Conectar Google Calendar",
+    "connectPoint1": "Cada seguimiento, llamada y visita entra al instante en un calendario \"Hermes CRM\" de Google, con recordatorio.",
+    "connectPoint2": "Márcalo hecho o pospónlo aquí y Google se actualiza. Muévelo en Google y el CRM también lo mueve.",
+    "connectPoint3": "Tus reuniones y otros eventos también aparecen aquí. El CRM solo cambia su propio calendario \"Hermes CRM\".",
+    "connect": "Conectar Google Calendar",
+    "notSetUp": "El inicio de sesión de Google aún no está configurado en este CRM.",
+    "connectedAs": "Google Calendar: {email}",
+    "syncNow": "Sincronizar",
+    "synced": "Calendario sincronizado",
+    "syncFailed": "No se pudo sincronizar. Inténtalo de nuevo.",
+    "disconnect": "Desconectar",
+    "disconnectConfirm": "¿Desconectar Google Calendar? El calendario \"Hermes CRM\" se queda en Google; puedes borrarlo allí.",
+    "disconnected": "Google Calendar desconectado",
+    "problem": "Problema con Google Calendar: {error}",
+    "reconnect": "Conectar de nuevo",
+    "prevWeek": "Semana anterior",
+    "nextWeek": "Semana siguiente",
+    "today": "Hoy",
+    "todayTag": "hoy",
+    "nothing": "Nada programado.",
+    "crmTag": "CRM",
+    "open": "Abrir",
+    "plus1d": "+1 día",
+    "done": "Hecho",
+    "allDay": "Todo el día",
+    "openInGoogle": "Abrir en Google Calendar",
+    "failed": "No se pudo actualizar. Inténtalo de nuevo.",
+    "flash": {
+      "connected": "Google Calendar conectado. Tus seguimientos ya se están añadiendo.",
+      "cancelled": "Google Calendar no se conectó.",
+      "expired": "Tardó demasiado. Intenta conectar de nuevo.",
+      "no_offline": "Google no dio acceso permanente. Intenta conectar de nuevo.",
+      "missing_permission": "Marca el permiso de calendario en la pantalla de Google e inténtalo de nuevo.",
+      "not_set_up": "El inicio de sesión de Google aún no está configurado en este CRM.",
+      "failed": "No se pudo conectar Google Calendar. Inténtalo de nuevo."
     }
   }
 }

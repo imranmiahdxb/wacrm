@@ -142,6 +142,8 @@ export default function SendListPage() {
       return;
     }
     setRows((r) => r.filter((x) => x.id !== item.taskId));
+    // Follow-ups booked or closed here go to Google Calendar now (no-op if not connected).
+    void fetch('/api/google/calendar/sync', { method: 'POST' }).catch(() => undefined);
   }
 
   async function answerWho(item: SendItem, type: (typeof WHO)[number]) {

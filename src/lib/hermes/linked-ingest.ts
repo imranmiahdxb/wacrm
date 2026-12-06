@@ -20,6 +20,7 @@ import {
 } from '@/lib/whatsapp/inbound-processor';
 import { normalizePhone } from '@/lib/whatsapp/phone-utils';
 import { handleHermesInbound } from './inbound';
+import { flagLeadCheck } from './lead-intel';
 import { cancelWaitingReplies } from './reply-outbox';
 
 export interface LinkedChatMessage {
@@ -153,6 +154,8 @@ async function saveOwnMessage(db: SupabaseClient, accountId: string, ownerId: st
     .eq('id', conv.conversation.id);
   // He replied himself: nothing of ours goes out to this person, and the draft is done.
   await cancelWaitingReplies(db, accountId, contactOutcome.contact.id, 'answered from the phone');
+  // He often confirms a viewing or price himself: look at the chat on the next tick.
+  await flagLeadCheck(db, accountId, contactOutcome.contact.id, m.text);
   await db
     .from('tasks')
     .update({ status: 'done', completed_at: m.sent_at, sent_by_hand_at: m.sent_at })

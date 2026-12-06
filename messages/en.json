@@ -45,7 +45,8 @@
     "owners": "Owners",
     "market": "Market",
     "send": "Send list",
-    "todo": "To-do"
+    "todo": "To-do",
+    "calendar": "Calendar"
   },
   "Header": {
     "dashboard": "Dashboard",
@@ -66,7 +67,8 @@
     "owners": "Owners",
     "market": "Market",
     "send": "Send list",
-    "todo": "To-do"
+    "todo": "To-do",
+    "calendar": "Calendar"
   },
   "ModeToggle": {
     "switchMode": "Switch to {mode} mode"
@@ -3104,12 +3106,15 @@
     "plus1w": "+1 week",
     "draft": "Draft",
     "failed": "Couldn't update that. Try again.",
-    "calendarTitle": "In your calendar",
+    "calendarTitle": "Google Calendar",
     "calendarDesc": "Subscribe once and every follow-up shows in your calendar with a reminder. New ones appear and finished ones disappear by themselves.",
     "addApple": "Add to iPhone / Mac Calendar",
     "copyGoogle": "Copy link for Google Calendar",
     "copied": "Link copied",
-    "googleHow": "Google Calendar on a computer: Other calendars → + → From URL → paste. Keep this link private: anyone with it can see your to-dos."
+    "googleHow": "Google Calendar on a computer: Other calendars → + → From URL → paste. Keep this link private: anyone with it can see your to-dos.",
+    "calendarLink": "Connect Google Calendar or see your week on the Calendar page.",
+    "openCalendar": "Open Calendar",
+    "otherCalendars": "Using iPhone or Mac Calendar instead?"
   },
   "ClientNotes": {
     "title": "AI notes",
@@ -3130,6 +3135,53 @@
       "warm": "Warm",
       "nurture": "Nurture",
       "cold": "Cold"
+    },
+    "lead": {
+      "buying": "Buying",
+      "renting": "Renting",
+      "lookingFor": "Looking for",
+      "openToOthers": "open to other options",
+      "portal": "{portal} listing {ref}"
+    }
+  },
+  "Calendar": {
+    "title": "Calendar",
+    "subtitle": "Your week: CRM follow-ups and viewings next to everything in your Google Calendar.",
+    "connectTitle": "Connect Google Calendar",
+    "connectPoint1": "Every follow-up, callback and viewing goes into a \"Hermes CRM\" calendar in Google straight away, with a reminder.",
+    "connectPoint2": "Tick it done or snooze it here and Google updates. Move it in Google and the CRM moves it too.",
+    "connectPoint3": "Your meetings and other events show here too. The CRM only ever changes its own \"Hermes CRM\" calendar.",
+    "connect": "Connect Google Calendar",
+    "notSetUp": "Google sign-in isn't set up on this CRM yet.",
+    "connectedAs": "Google Calendar: {email}",
+    "syncNow": "Sync now",
+    "synced": "Calendar synced",
+    "syncFailed": "Couldn't sync. Try again.",
+    "disconnect": "Disconnect",
+    "disconnectConfirm": "Disconnect Google Calendar? The \"Hermes CRM\" calendar stays in Google; you can delete it there.",
+    "disconnected": "Google Calendar disconnected",
+    "problem": "Google Calendar problem: {error}",
+    "reconnect": "Connect again",
+    "prevWeek": "Previous week",
+    "nextWeek": "Next week",
+    "today": "Today",
+    "todayTag": "today",
+    "nothing": "Nothing booked.",
+    "crmTag": "CRM",
+    "open": "Open",
+    "plus1d": "+1 day",
+    "done": "Done",
+    "allDay": "All day",
+    "openInGoogle": "Open in Google Calendar",
+    "failed": "Couldn't update that. Try again.",
+    "flash": {
+      "connected": "Google Calendar connected. Your follow-ups are on their way into it.",
+      "cancelled": "Google Calendar wasn't connected.",
+      "expired": "That took too long. Try connecting again.",
+      "no_offline": "Google didn't give lasting access. Try connecting again.",
+      "missing_permission": "Tick the calendar permission on Google's screen, then try again.",
+      "not_set_up": "Google sign-in isn't set up on this CRM yet.",
+      "failed": "Couldn't connect Google Calendar. Try again."
     }
   }
 }

@@ -12,7 +12,7 @@ import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { createClient } from '@/lib/supabase/client';
 import { Button } from '@/components/ui/button';
-import { CalendarPlus, Check, Copy, Loader2, ListTodo, MessageCircle } from 'lucide-react';
+import { CalendarPlus, Check, Loader2, ListTodo, MessageCircle } from 'lucide-react';
 
 interface Task {
   id: string;
@@ -23,6 +23,11 @@ interface Task {
   priority: number;
   type: string;
   contact: { name: string | null; phone: string | null } | null;
+}
+
+/** Push the change to Google Calendar now (no-op when it isn't connected). */
+function syncGoogle() {
+  void fetch('/api/google/calendar/sync', { method: 'POST' }).catch(() => undefined);
 }
 
 const GROUPS = ['overdue', 'today', 'week', 'later'] as const;
@@ -87,6 +92,7 @@ export default function TodoPage() {
     setBusy(null);
     if (error) return toast.error(t('failed'));
     setTasks((x) => x.filter((y) => y.id !== task.id));
+    syncGoogle();
   }
 
   async function snooze(task: Task, days: number) {
@@ -97,6 +103,7 @@ export default function TodoPage() {
     setBusy(null);
     if (error) return toast.error(t('failed'));
     setTasks((x) => x.map((y) => (y.id === task.id ? { ...y, due_at: due } : y)));
+    syncGoogle();
   }
 
   const fmt = (iso: string | null) =>
@@ -109,30 +116,32 @@ export default function TodoPage() {
         <p className="text-sm text-muted-foreground">{t('subtitle')}</p>
       </div>
 
-      {feedPath && (
-        <div className="space-y-2 rounded-md border p-4">
-          <div className="flex items-center gap-2 font-medium">
-            <CalendarPlus className="h-4 w-4" /> {t('calendarTitle')}
+      <div className="space-y-2 rounded-md border p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="flex items-center gap-2 font-medium">
+              <CalendarPlus className="h-4 w-4" /> {t('calendarTitle')}
+            </div>
+            <p className="text-sm text-muted-foreground">{t('calendarLink')}</p>
           </div>
-          <p className="text-sm text-muted-foreground">{t('calendarDesc')}</p>
-          <div className="flex flex-wrap gap-2">
-            <a href={webcalFeed} className="inline-flex h-8 items-center rounded-md bg-primary px-3 text-sm text-primary-foreground hover:opacity-90">
-              {t('addApple')}
-            </a>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                void navigator.clipboard.writeText(httpsFeed);
-                toast.success(t('copied'));
-              }}
-            >
-              <Copy className="mr-1 h-3.5 w-3.5" /> {t('copyGoogle')}
-            </Button>
-          </div>
-          <p className="text-xs text-muted-foreground">{t('googleHow')}</p>
+          <Link href="/calendar" className="inline-flex h-8 items-center rounded-md bg-primary px-3 text-sm text-primary-foreground hover:opacity-90">
+            {t('openCalendar')}
+          </Link>
         </div>
-      )}
+        {feedPath && (
+          <details className="text-sm">
+            <summary className="cursor-pointer text-muted-foreground">{t('otherCalendars')}</summary>
+            <div className="mt-2 space-y-2">
+              <p className="text-sm text-muted-foreground">{t('calendarDesc')}</p>
+              <div className="flex flex-wrap gap-2">
+                <a href={webcalFeed} className="inline-flex h-8 items-center rounded-md border px-3 text-sm hover:bg-muted">
+                  {t('addApple')}
+                </a>
+              </div>
+            </div>
+          </details>
+        )}
+      </div>
 
       {loading ? (
         <Loader2 className="mx-auto mt-10 h-5 w-5 animate-spin text-muted-foreground" />

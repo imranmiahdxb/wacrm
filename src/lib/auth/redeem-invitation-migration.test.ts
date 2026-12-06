@@ -14,6 +14,8 @@ const tablesWithoutDomainData = new Set([
   "account_invitations",
   "member_presence",
   "pending_message_statuses",
+  // A Google sign-in link, not business data: deleted with the account.
+  "google_calendar_links",
 ]);
 
 function accountScopedTables(): Set<string> {

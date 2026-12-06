@@ -4,7 +4,8 @@
 //  - sort a few untagged contacts from the backlog (history and quiet
 //    chats), a handful per tick, within the daily cap;
 //  - once a day from 8am, the follow-up sweep: chats that went quiet
-//    get a chase task with a drafted message.
+//    get a chase task with a drafted message;
+//  - Google Calendar sync both ways, when it's connected.
 // ============================================================
 
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -14,9 +15,12 @@ import { PIPELINE_TYPES } from './cover';
 import { runFollowupSweep } from './followup';
 import { localMinutes } from './human-timing';
 import { todayIn } from './tasks';
+import { syncCalendar } from '@/lib/google/calendar';
+import { analyzeLead } from './lead-intel';
 
 export const SORTS_PER_TICK = 6;
 export const SUMMARIES_PER_TICK = 4;
+export const LEADS_PER_TICK = 6;
 const SWEEP_FROM_MINUTES = 8 * 60;
 
 export interface TickResult {
@@ -63,6 +67,34 @@ export async function runTick(db: SupabaseClient, accountId: string, now = new D
     await refreshClientSummary(db, accountId, row.contact_id as string, row.id as string, { operatorName, timezone });
   }
 
+  // Viewings, portal leads and what they want: chats flagged since the last tick
+  // (often his own messages), then pipeline chats never read for this.
+  const { data: flagged } = await db
+    .from('conversations')
+    .select('id, contact_id, contact:contacts!inner(lead_check_needed)')
+    .eq('account_id', accountId)
+    .eq('contact.lead_check_needed', true)
+    .order('last_message_at', { ascending: false, nullsFirst: false })
+    .limit(LEADS_PER_TICK);
+  let leadRuns: { id: unknown; contact_id: unknown }[] = flagged ?? [];
+  if (leadRuns.length < LEADS_PER_TICK) {
+    const { data: unread } = await db
+      .from('conversations')
+      .select('id, contact_id, contact:contacts!inner(contact_type, lead_info_at)')
+      .eq('account_id', accountId)
+      .is('contact.lead_info_at', null)
+      .in('contact.contact_type', [...PIPELINE_TYPES, 'agent'])
+      .order('last_message_at', { ascending: false, nullsFirst: false })
+      .limit(LEADS_PER_TICK - leadRuns.length);
+    leadRuns = [...leadRuns, ...(unread ?? [])];
+  }
+  const seenLeads = new Set<string>();
+  for (const row of leadRuns) {
+    if (seenLeads.has(row.contact_id as string)) continue;
+    seenLeads.add(row.contact_id as string);
+    await analyzeLead(db, accountId, row.contact_id as string, row.id as string, { operatorName, timezone, now });
+  }
+
   // Daily follow-up sweep, once, from 8am his time.
   let sweep: number | null = null;
   const today = todayIn(timezone, now);
@@ -70,5 +102,8 @@ export async function runTick(db: SupabaseClient, accountId: string, now = new D
     await db.from('assistant_settings').update({ last_sweep_on: today }).eq('account_id', accountId);
     sweep = await runFollowupSweep(db, accountId, operatorName, timezone, now);
   }
+
+  // Google Calendar: never let a calendar problem stop the rest.
+  await syncCalendar(db, accountId, now).catch((e) => console.error('[tick] calendar sync failed:', e));
   return { sorted, sweep };
 }

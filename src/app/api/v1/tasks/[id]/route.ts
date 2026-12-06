@@ -3,6 +3,8 @@
 // (scope: tasks:write). Snoozing needs a new `due_at`.
 // ============================================================
 
+import { after } from 'next/server';
+import { syncCalendar } from '@/lib/google/calendar';
 import { requireApiKey } from '@/lib/auth/api-context';
 import { ok, fail, toApiErrorResponse } from '@/lib/api/v1/respond';
 import { isUuid } from '@/lib/api/v1/pagination';
@@ -32,6 +34,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     await logActivity(ctx.supabase, ctx.accountId, {
       actor: 'hermes', action: 'task.updated', record_type: 'task', record_id: id, payload: updates, result: 'ok',
     });
+    after(() => syncCalendar(ctx.supabase, ctx.accountId).catch(() => undefined));
     return ok(data);
   } catch (err) {
     if (err instanceof HermesInputError) return fail('bad_request', err.message, 400);

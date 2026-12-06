@@ -5,6 +5,8 @@
 // POST /api/v1/tasks  — create a task (scope: tasks:write)
 // ============================================================
 
+import { after } from 'next/server';
+import { syncCalendar } from '@/lib/google/calendar';
 import { requireApiKey } from '@/lib/auth/api-context';
 import { ok, okList, fail, toApiErrorResponse } from '@/lib/api/v1/respond';
 import { parseListParams, keysetFilter, buildPage, isUuid } from '@/lib/api/v1/pagination';
@@ -75,6 +77,7 @@ export async function POST(request: Request) {
     await logActivity(ctx.supabase, ctx.accountId, {
       actor: 'hermes', action: 'task.created', record_type: 'task', record_id: data.id, result: 'ok',
     });
+    after(() => syncCalendar(ctx.supabase, ctx.accountId).catch(() => undefined));
     return ok(data, 201);
   } catch (err) {
     if (err instanceof HermesInputError) return fail('bad_request', err.message, 400);

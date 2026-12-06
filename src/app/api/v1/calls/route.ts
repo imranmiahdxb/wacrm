@@ -16,6 +16,8 @@
 // Only key points are stored — never audio or full transcripts.
 // ============================================================
 
+import { after } from 'next/server';
+import { syncCalendar } from '@/lib/google/calendar';
 import { requireApiKey } from '@/lib/auth/api-context';
 import { ok, fail, toApiErrorResponse } from '@/lib/api/v1/respond';
 import { logCall } from '@/lib/hermes/calls';
@@ -28,6 +30,7 @@ export async function POST(request: Request) {
     if (!body || typeof body !== 'object') return fail('bad_request', 'Request body must be a JSON object', 400);
     const result = await logCall(ctx.supabase, ctx.accountId, body);
     if (!result) return fail('not_found', 'Contact not found', 404);
+    after(() => syncCalendar(ctx.supabase, ctx.accountId).catch(() => undefined));
     return ok(result, 201);
   } catch (err) {
     if (err instanceof HermesInputError) return fail('bad_request', err.message, 400);
