@@ -9,7 +9,8 @@
     "build": "tsc",
     "start": "node --env-file=.env dist/index.js",
     "list-groups": "node --env-file=.env dist/index.js --list-groups",
-    "test": "tsc && node --test dist/classify.test.js"
+    "test": "tsc && node --test dist/classify.test.js",
+    "code": "cat pairing-code.txt"
   },
   "dependencies": {
     "baileys": "7.1.0",

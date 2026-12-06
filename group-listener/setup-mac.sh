@@ -70,18 +70,23 @@ fi
 
 echo "→ Starting the reader in the background…"
 npx --yes pm2 delete hermes-reader >/dev/null 2>&1 || true
+rm -f pairing-code.txt
 npx --yes pm2 start npm --name hermes-reader -- start >/dev/null
 npx --yes pm2 save >/dev/null
 
 if [ ! -f auth/creds.json ] || ! grep -q '"registered":true' auth/creds.json 2>/dev/null; then
-  echo "→ Getting your pairing code (about 10 seconds)…"
-  sleep 12
-  CODE_LINE="$(npx --yes pm2 logs hermes-reader --nostream --lines 40 2>/dev/null | grep -m1 'Pairing code' || true)"
-  if [ -n "$CODE_LINE" ]; then
+  echo "→ Getting your pairing code…"
+  for _ in $(seq 1 30); do
+    [ -s pairing-code.txt ] && grep -qv Linked pairing-code.txt && break
+    sleep 1
+  done
+  if [ -s pairing-code.txt ]; then
     echo
-    echo "  $CODE_LINE"
+    echo "  Pairing code: $(cat pairing-code.txt)"
     echo "  On your phone: WhatsApp → Settings → Linked devices → Link a device"
     echo "  → \"Link with phone number instead\" → type the code."
+    echo
+    echo "  Code expired? Get the current one with:  cat ~/hermes-reader/pairing-code.txt"
     echo
   else
     echo "  No code yet. Run: npx pm2 logs hermes-reader"

@@ -38,6 +38,7 @@
 // ============================================================
 
 import { createHmac } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
 import makeWASocket, { Browsers, DisconnectReason, useMultiFileAuthState, type WAMessage } from 'baileys';
 import pino from 'pino';
 import { classify, isRecent, shouldStopFor, type Classified } from './classify.js';
@@ -198,6 +199,8 @@ async function start(): Promise<void> {
     markOnlineOnConnect: false,
     syncFullHistory: false,
     generateHighQualityLinkPreview: false,
+    // Keep the linking window open about 6 minutes, so a pairing code stays valid long enough to type.
+    qrTimeout: 60_000,
   });
 
   // Only the paced cover-reply sender below keeps these three, and it only sends what the CRM
@@ -216,19 +219,28 @@ async function start(): Promise<void> {
 
   sock.ev.on('creds.update', saveCreds);
 
-  if (!sock.authState.creds.registered) {
-    if (!PAIR_PHONE) {
-      console.error('Not linked yet. Set PAIR_PHONE to your WhatsApp number (e.g. 971585370247) and start again to get a pairing code.');
-      process.exit(1);
-    }
-    setTimeout(async () => {
-      const code = await sock.requestPairingCode(PAIR_PHONE);
-      console.log(`\nPairing code: ${code}\nOn your phone: WhatsApp → Settings → Linked devices → Link a device → "Link with phone number instead", then type the code.\n`);
-    }, 3000);
+  const linking = !sock.authState.creds.registered;
+  if (linking && !PAIR_PHONE) {
+    console.error('Not linked yet. Set PAIR_PHONE to your WhatsApp number (e.g. 971585370247) and start again to get a pairing code.');
+    process.exit(1);
   }
+  let codeRequested = false;
 
-  sock.ev.on('connection.update', async ({ connection, lastDisconnect }) => {
+  sock.ev.on('connection.update', async ({ connection, lastDisconnect, qr }) => {
+    // Ask for the pairing code once WhatsApp is ready to link (the first QR), once per connection.
+    if (qr && linking && !codeRequested) {
+      codeRequested = true;
+      try {
+        const code = await sock.requestPairingCode(PAIR_PHONE);
+        const until = new Date(Date.now() + 5 * 60_000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+        writeFileSync('pairing-code.txt', `${code} (use before ${until})\n`);
+        console.log(`\nPairing code: ${code}  (use before ${until})\nOn your phone: WhatsApp → Settings → Linked devices → Link a device → "Link with phone number instead", then type the code.\n`);
+      } catch (err) {
+        console.error('[reader] could not get a pairing code:', (err as Error).message);
+      }
+    }
     if (connection === 'open') {
+      if (linking) writeFileSync('pairing-code.txt', 'Linked.\n');
       attempts = 0;
       connected = true;
       const me = sock.user;
@@ -256,8 +268,10 @@ async function start(): Promise<void> {
         await flush();
         process.exit(1);
       }
-      attempts++;
-      const wait = Math.min(600_000, 5_000 * 2 ** Math.min(attempts, 7));
+      // While linking (and right after the phone accepts the code) come back fast; otherwise back off slowly.
+      const quick = linking || code === (DisconnectReason as unknown as Record<string, number>).restartRequired;
+      if (!quick) attempts++;
+      const wait = quick ? 3_000 : Math.min(600_000, 5_000 * 2 ** Math.min(attempts, 7));
       console.warn(`[reader] connection closed (${code ?? 'unknown'}), retrying in ${Math.round(wait / 1000)}s`);
       setTimeout(() => void start(), wait);
     }
