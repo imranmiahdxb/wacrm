@@ -42,10 +42,10 @@
 
 import { createHmac } from 'node:crypto';
 import { appendFileSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import makeWASocket, { Browsers, DisconnectReason, useMultiFileAuthState, type WAMessage } from 'baileys';
+import makeWASocket, { Browsers, DisconnectReason, downloadMediaMessage, useMultiFileAuthState, type WAMessage } from 'baileys';
 import pino from 'pino';
 import QRCode from 'qrcode';
-import { classify, isRecent, shouldStopFor, type Classified } from './classify.js';
+import { classify, isRecent, shouldStopFor, unwrap, type ChatOut, type Classified } from './classify.js';
 
 const LIST_ONLY = process.argv.includes('--list-groups');
 const FLUSH_MS = 10_000;
@@ -74,6 +74,9 @@ const LOCAL_HOURLY_BRAKE = 10;
 const LOCAL_MANUAL_BRAKE = 80;
 // How often the CRM is asked for messages to send. His typed messages go out within this.
 const REPLY_CHECK_MS = 10_000;
+// Voice notes are downloaded (read-only) and sent to the CRM to be transcribed. TRANSCRIBE_VOICE=off turns it off.
+const TRANSCRIBE_VOICE = (env('TRANSCRIBE_VOICE', false) || 'on').toLowerCase() !== 'off';
+const logger = pino({ level: 'warn' });
 
 type GroupPost = Extract<Classified, { type: 'group' }>['post'];
 type ChatMessage = Extract<Classified, { type: 'chat' }>['message'];
@@ -90,6 +93,8 @@ const MAX_LINK_TRIES = 3;
 const MAX_LINK_CONNECTS = 5;
 let connected = false;
 let activeReplyTools: ReplyTools | null = null;
+// For downloading voice notes: asks WhatsApp to refresh an expired media link, nothing else.
+let mediaReupload: ((m: WAMessage) => Promise<WAMessage>) | null = null;
 let replying = false;
 const sentTimes: number[] = [];
 const manualTimes: number[] = [];
@@ -229,7 +234,53 @@ async function post(path: string, payload: Record<string, unknown>): Promise<voi
   if (!res.ok) throw new Error(`CRM answered ${res.status}`);
 }
 
+// Voice notes: downloaded the way his WhatsApp does when he plays one (read-only), sent for
+// transcription, and filed as text. Too big, or failing three times: filed as "[voice note]".
+const MAX_VOICE_BYTES = 2_500_000;
+const voiceQueue: { msg: WAMessage; out: ChatOut; tries: number }[] = [];
+let voiceBusy = false;
+
+async function processVoice(): Promise<void> {
+  if (voiceBusy || !voiceQueue.length || !mediaReupload) return;
+  voiceBusy = true;
+  try {
+    while (voiceQueue.length) {
+      const item = voiceQueue[0];
+      const audio = unwrap(item.msg.message)?.audioMessage;
+      const size = Number(audio?.fileLength ?? 0);
+      if (!audio || size > MAX_VOICE_BYTES) {
+        chatQueue.push(item.out);
+        voiceQueue.shift();
+        continue;
+      }
+      try {
+        const buf = (await downloadMediaMessage(item.msg, 'buffer', {}, { logger, reuploadRequest: mediaReupload })) as Buffer;
+        if (buf.length > MAX_VOICE_BYTES) throw new Error('too large');
+        await post('/api/hermes/linked/voice', {
+          own_phone: ownPhone,
+          message: item.out,
+          audio_b64: buf.toString('base64'),
+          mime: audio.mimetype ?? 'audio/ogg',
+          seconds: audio.seconds ?? null,
+        });
+        voiceQueue.shift();
+      } catch (err) {
+        item.tries++;
+        console.error('[reader] voice note not delivered:', (err as Error).message);
+        if (item.tries >= 3 || (err as Error).message === 'too large') {
+          chatQueue.push(item.out); // still shows in the CRM as "[voice note]"
+          voiceQueue.shift();
+        }
+        break; // try again on the next flush
+      }
+    }
+  } finally {
+    voiceBusy = false;
+  }
+}
+
 async function flush(): Promise<void> {
+  await processVoice();
   if (chatQueue.length) {
     const batch = chatQueue.splice(0, MAX_BATCH);
     try {
@@ -285,7 +336,7 @@ async function start(): Promise<void> {
   const { state, saveCreds } = await useMultiFileAuthState('./auth');
   const sock = makeWASocket({
     auth: state,
-    logger: pino({ level: 'warn' }),
+    logger,
     browser: Browsers.macOS('Desktop'),
     markOnlineOnConnect: false,
     // Full history makes WhatsApp refuse the link with this client (tested), so take the normal
@@ -309,6 +360,7 @@ async function start(): Promise<void> {
     if (typeof s[name] === 'function') s[name] = disabled(name);
   }
   activeReplyTools = replyTools;
+  mediaReupload = sock.updateMediaMessage.bind(sock);
 
   sock.ev.on('creds.update', saveCreds);
 
@@ -419,11 +471,13 @@ async function start(): Promise<void> {
     for (const msg of messages as WAMessage[]) {
       if (!isRecent(msg, Date.now())) continue;
       const c = classify(msg, { ownJids, readChats: READ_CHATS, groupIds: GROUP_IDS, groupNames, ignore: IGNORE });
-      if (c.type === 'chat') chatQueue.push(c.message);
+      if (c.type === 'chat' && c.message.kind === 'voice' && TRANSCRIBE_VOICE) voiceQueue.push({ msg, out: c.message, tries: 0 });
+      else if (c.type === 'chat') chatQueue.push(c.message);
       else if (c.type === 'group') groupQueue.push(c.post);
     }
     chatQueue.splice(MAX_QUEUE);
     groupQueue.splice(MAX_QUEUE);
+    voiceQueue.splice(50);
   });
 }
 
