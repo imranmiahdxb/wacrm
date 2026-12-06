@@ -144,3 +144,15 @@ In read-only mode:
 `group-listener/` reads Imran's main number as a linked device and forwards one-to-one chats to `POST /api/hermes/linked/ingest` and chosen groups to `/api/hermes/groups/ingest`, both signed with `HERMES_GROUPS_SECRET`. It cannot send (all sending methods are disabled at start-up), never marks read or shows presence, forwards only messages from the last 15 minutes, and stops rather than re-linking if logged out or replaced. Setup on a Mac: `group-listener/setup-mac.sh`.
 
 The CRM runs reader messages through the same inbound pipeline as Meta's webhook (`src/lib/whatsapp/inbound-processor.ts`), then calls Hermes directly (`handleHermesInbound`), so no wacrm webhook registration is needed in this mode. Messages he sends from his phone are saved to the thread and close that person's open reply draft. His "Message yourself" chat is the operator channel; his number is saved as `operator_phone` on first contact.
+
+## Cover mode sending switch
+
+Off by default (`assistant_settings.cover_send_enabled`). Controlled from the Send list page, which also starts and stops cover mode and shows replies waiting to go out.
+
+When on, a cover-mode reply to a contact tagged owner, tenant, buyer or investor is queued in `reply_outbox` instead of only drafted (the draft stays on the Send list too, so nothing is missed). It goes out through the reader on the Mac:
+
+- **Timing like Imran's:** one of his real reply delays from the last 30 days, with jitter, once there are 5 or more; 2–8 minutes before that. Plus typing time (about 3.5 characters a second). Clamped to 40 seconds–30 minutes, and moved to 5–40 minutes after the start of his reply hours (`reply_hours_start`/`reply_hours_end`, default 08:30–22:30) if it would land outside them.
+- **Checked again at send time** (`POST /api/hermes/linked/outbox`, action `claim`): switch on, cover on, inside hours, under `max_replies_hour` (8) and `max_replies_day` (40), contact not do-not-contact, they wrote in the last 24 hours, and nobody has answered since. Switch off or cover over: waiting replies are cancelled. One reply per claim.
+- **On the Mac:** marks their message read, pauses, shows typing for about as long as the text takes, sends, goes back offline. A local brake of 10 an hour, and `SEND_REPLIES=off` in the reader's `.env` blocks replies whatever the CRM says.
+- **He answers first:** any waiting reply to that person is cancelled (from the reader's own-message sync, or "Sent" on the Send list).
+- **Results:** sent replies join the thread and close the draft; failures become a priority-1 task with the text.

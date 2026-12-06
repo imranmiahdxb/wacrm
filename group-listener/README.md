@@ -1,13 +1,18 @@
-# Hermes WhatsApp reader (read-only)
+# Hermes WhatsApp reader
 
 Links to your WhatsApp like WhatsApp Desktop and forwards to the CRM:
 
 - **Chats** (`READ_CHATS=on`, the default): messages clients send you, what you send from your phone, and your "Message yourself" notes. Hermes drafts replies for pipeline clients onto the Send list.
 - **Broker groups** you choose (`GROUP_IDS`): into the Market feed.
 
-## It only reads
+## It reads; it replies only when you switch it on
 
-- Every sending method is disabled when it starts, so this process cannot send a message, mark a chat read, show you online or typing, or change a chat.
+- **Switch off (default): it sends nothing.** Every sending method is disabled when it starts.
+- **Switch on** (Send list page → "Cover mode can reply for me"): during cover mode only, it replies to tagged clients (owners, tenants, buyers, investors) who wrote in the last 24 hours. Never cold messages, never friends or untagged numbers.
+  - Timed like you: learned from how long you usually take to reply (2–8 minutes until it has learned), plus typing time. Outside your reply hours it waits until the morning.
+  - Like a person: it opens the chat (blue ticks), pauses, shows typing for about as long as the message takes, then sends.
+  - Limits: 8 an hour and 40 a day by default, plus a brake of 10 an hour on the Mac itself. `SEND_REPLIES=off` in `.env` blocks replies on this Mac whatever the CRM says.
+  - If you answer from your phone first, its reply is cancelled. If cover mode ends or the switch goes off, waiting replies are dropped.
 - It lets WhatsApp do its normal sync when linking, like any desktop app, but forwards nothing from it: only new messages from the last 15 minutes. It never downloads media or looks up profiles.
 - It appears as one device ("WhatsApp on Mac") and stays the same device. If you log it out from your phone, or another session replaces it, it **stops** rather than re-linking.
 - After a network drop it reconnects slowly, backing off up to 10 minutes.

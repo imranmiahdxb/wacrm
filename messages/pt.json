@@ -3053,6 +3053,23 @@
     "notInterested": "Sem interesse",
     "failed": "Não foi possível atualizar. Tente novamente.",
     "chaseTitle": "Sem resposta de {name}? Retomar",
-    "chaseReason": "Você enviou: {text}"
+    "chaseReason": "Você enviou: {text}",
+    "cover": {
+      "coverOn": "Modo cobertura ativo até {until}",
+      "coverOff": "Modo cobertura desativado",
+      "stop": "Parar",
+      "for1h": "Cobrir 1 hora",
+      "for3h": "Cobrir 3 horas",
+      "today": "Cobrir o resto do dia",
+      "canSend": "O modo cobertura pode responder por mim",
+      "canSendOn": "Ativado: durante o modo cobertura, responde a clientes marcados que escreveram nas últimas 24 horas, no seu horário e no seu ritmo. Nunca mensagens frias, nunca amigos.",
+      "canSendOff": "Desativado: nada é enviado. As respostas ficam redigidas aqui para você enviar.",
+      "hours": "Horário de resposta",
+      "readerOn": "Leitor conectado",
+      "readerOff": "Leitor não conectado",
+      "waiting": "Aguardando envio",
+      "cancel": "Cancelar esta resposta",
+      "saveFailed": "Não foi possível salvar. Tente novamente."
+    }
   }
 }

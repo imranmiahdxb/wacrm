@@ -14,6 +14,7 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Check, Clock, Loader2, MessageCircle, Send, X } from 'lucide-react';
 import { buildSendList, waLink, type SendItem, type SendListRow } from '@/lib/hermes/send-list';
+import { CoverControls } from '@/components/hermes/cover-controls';
 
 const SECTIONS = ['replies', 'followups', 'prospecting'] as const;
 type Section = (typeof SECTIONS)[number];
@@ -70,6 +71,8 @@ export default function SendListPage() {
         .update({ status: 'done', completed_at: now.toISOString(), sent_by_hand_at: now.toISOString(), draft_message: textOf(item) })
         .eq('id', item.taskId));
       if (!error) {
+        // He sent it himself: nothing automatic goes to this person.
+        await supabase.from('reply_outbox').update({ status: 'cancelled', error: 'sent by hand' }).eq('contact_id', item.contactId).eq('status', 'scheduled');
         // If they don't answer, it comes back in 3 days.
         await supabase.from('tasks').insert({
           account_id: item.accountId,
@@ -89,7 +92,10 @@ export default function SendListPage() {
         .eq('id', item.taskId));
     } else {
       ({ error } = await supabase.from('tasks').update({ status: 'cancelled', completed_at: now.toISOString() }).eq('id', item.taskId));
-      if (!error) await supabase.from('contacts').update({ do_not_contact: true }).eq('id', item.contactId);
+      if (!error) {
+        await supabase.from('contacts').update({ do_not_contact: true }).eq('id', item.contactId);
+        await supabase.from('reply_outbox').update({ status: 'cancelled', error: 'not interested' }).eq('contact_id', item.contactId).eq('status', 'scheduled');
+      }
     }
     setBusy(null);
     if (error) {
@@ -107,6 +113,8 @@ export default function SendListPage() {
         <h1 className="text-xl font-semibold">{t('title')}</h1>
         <p className="text-sm text-muted-foreground">{t('subtitle')}</p>
       </div>
+
+      <CoverControls />
 
       {loading ? (
         <Loader2 className="mx-auto mt-10 h-5 w-5 animate-spin text-muted-foreground" />

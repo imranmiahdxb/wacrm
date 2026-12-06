@@ -15,6 +15,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { sendMessageToConversation } from '@/lib/whatsapp/send-message';
 import { isReadOnly } from '@/lib/whatsapp/read-only';
 import { noteToOperator, saveReplyDraft } from './outbox';
+import { loadSendingSettings, scheduleCoverReply } from './reply-outbox';
 import { loadAiConfig } from '@/lib/ai/config';
 import { generateReply } from '@/lib/ai/generate';
 import { buildConversationContext } from '@/lib/ai/context';
@@ -155,10 +156,8 @@ export function parseCoverDecision(text: string): CoverDecision {
 /** Contact types whose messages get a drafted reply outside cover mode. */
 export const PIPELINE_TYPES = new Set(['owner', 'tenant', 'buyer', 'investor']);
 
-/** Is cover mode on right now? */
-export function coverActive(coverUntil: string | null, now = new Date()): boolean {
-  return Boolean(coverUntil && Date.parse(coverUntil) > now.getTime());
-}
+import { coverActive } from './cover-state';
+export { coverActive };
 
 export interface CoverSettings {
   operator_name: string;
@@ -249,7 +248,21 @@ export async function handleCoverMessage(
 
   const label = contact.name ?? contact.phone;
   if (decision.reply) {
-    if (isReadOnly()) {
+    const sending = await loadSendingSettings(db, accountId);
+    // Only to tagged pipeline clients: never friends, family or untagged numbers.
+    if (sending.cover_send_enabled && coverActive(sending.cover_until) && contact.phone && PIPELINE_TYPES.has(contact.contact_type as string)) {
+      // Sending switched on and cover mode on: it goes out through the reader, at his pace.
+      const at = await scheduleCoverReply(db, accountId, { contactId, conversationId, phone: contact.phone, text: decision.reply }, sending);
+      // Also on the Send list, so nothing is missed if the reader is offline. Sending it closes this.
+      await saveReplyDraft(db, accountId, {
+        contactId, label, draft: decision.reply, urgent: decision.urgent,
+        reason: `Goes out automatically around ${new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: sending.timezone })} unless you reply first. They said: ${incomingText.slice(0, 160)}`,
+      });
+      await logActivity(db, accountId, {
+        actor: 'assistant', action: 'cover.scheduled', record_type: 'conversation', record_id: conversationId,
+        payload: { contact: label, said: incomingText.slice(0, 200), reply: decision.reply.slice(0, 300), send_after: at },
+      });
+    } else if (isReadOnly()) {
       // Read-only: never sent. Imran sends it from his phone off the Send list.
       await saveReplyDraft(db, accountId, {
         contactId, label, draft: decision.reply, urgent: decision.urgent,

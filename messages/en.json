@@ -3053,6 +3053,23 @@
     "notInterested": "Not interested",
     "failed": "Couldn't update that. Try again.",
     "chaseTitle": "No reply from {name}? Chase",
-    "chaseReason": "You sent: {text}"
+    "chaseReason": "You sent: {text}",
+    "cover": {
+      "coverOn": "Cover mode on until {until}",
+      "coverOff": "Cover mode off",
+      "stop": "Stop",
+      "for1h": "Cover 1 hour",
+      "for3h": "Cover 3 hours",
+      "today": "Cover rest of today",
+      "canSend": "Cover mode can reply for me",
+      "canSendOn": "On: during cover mode it replies to tagged clients who wrote in the last 24 hours, in your hours and at your pace. Never cold messages, never friends.",
+      "canSendOff": "Off: nothing is ever sent. Replies are drafted here for you to send.",
+      "hours": "Reply hours",
+      "readerOn": "Reader connected",
+      "readerOff": "Reader not connected",
+      "waiting": "Waiting to send",
+      "cancel": "Cancel this reply",
+      "saveFailed": "Couldn't save. Try again."
+    }
   }
 }

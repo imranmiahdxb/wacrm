@@ -1,5 +1,5 @@
 // ============================================================
-// Hermes WhatsApp reader — READ-ONLY.
+// Hermes WhatsApp reader — reads; replies only when you switch it on.
 //
 // Links to Imran's WhatsApp as a linked device (it shows up as
 // "WhatsApp on Mac" in Linked devices) and forwards to the CRM:
@@ -7,10 +7,13 @@
 //     what he sends from his phone, and his "Message yourself" notes;
 //   - posts in the broker groups listed in GROUP_IDS.
 //
-// It is built to behave like a quiet WhatsApp Desktop that is only
-// ever reading:
-//   - it can't send: every sending method is disabled at start-up;
-//   - it never marks chats as read, never shows "online" or "typing",
+// It is built to behave like a quiet WhatsApp Desktop:
+//   - nothing sends except the cover-reply sender, which only sends
+//     what the CRM hands it: replies during cover mode, when the
+//     "Cover mode can send" switch is on, in your hours, at your pace,
+//     to people who wrote in the last 24 hours. With the switch off
+//     (the default) it sends nothing at all;
+//   - otherwise it never marks chats as read, never shows "online" or "typing",
 //     never downloads media or looks up profiles, and ignores the
 //     history WhatsApp syncs on linking (it only forwards new messages);
 //   - one stable device; if WhatsApp logs it out or another session
@@ -28,6 +31,7 @@
 //   GROUP_IDS             optional, comma-separated group ids (from --list-groups)
 //   IGNORE_PHONES         optional, comma-separated numbers never forwarded (family, friends)
 //   PAIR_PHONE            your WhatsApp number, for the first link only, e.g. 971585370247
+//   SEND_REPLIES          on (default) | off — off blocks cover replies on this Mac whatever the CRM says
 //
 // First run:  npm install && npm run build && npm run list-groups
 // Then:       npm start (keep it running, e.g. with pm2). Settings come from .env.
@@ -56,6 +60,10 @@ const READ_CHATS = (env('READ_CHATS', false) || 'on').toLowerCase() !== 'off';
 const GROUP_IDS = new Set(env('GROUP_IDS', false).split(',').map((s) => s.trim()).filter(Boolean));
 const IGNORE = new Set(env('IGNORE_PHONES', false).split(',').map((s) => s.replace(/\D/g, '')).filter(Boolean));
 const PAIR_PHONE = env('PAIR_PHONE', false).replace(/\D/g, '');
+// Cover-mode replies are switched on and off in the CRM. SEND_REPLIES=off here blocks them on this Mac too.
+const SEND_REPLIES = (env('SEND_REPLIES', false) || 'on').toLowerCase() !== 'off';
+const LOCAL_HOURLY_BRAKE = 10;
+const REPLY_CHECK_MS = 30_000;
 
 type GroupPost = Extract<Classified, { type: 'group' }>['post'];
 type ChatMessage = Extract<Classified, { type: 'chat' }>['message'];
@@ -66,6 +74,76 @@ const groupNames = new Map<string, string>();
 let ownPhone = '';
 let ownJids: string[] = [];
 let attempts = 0;
+let connected = false;
+let activeReplyTools: ReplyTools | null = null;
+let replying = false;
+const sentTimes: number[] = [];
+
+interface ReplyTools {
+  send: (jid: string, content: { text: string }) => Promise<{ key?: { id?: string | null } } | undefined>;
+  read: (keys: Array<{ remoteJid: string; id: string; fromMe: boolean }>) => Promise<void>;
+  presence: (type: 'available' | 'unavailable' | 'composing' | 'paused', jid?: string) => Promise<void>;
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const between = (a: number, b: number) => a + Math.random() * (b - a);
+
+/**
+ * Cover-mode replies, one at a time, paced like a person: read the
+ * message, a pause, typing for about as long as the text takes, send.
+ * The CRM decides what is due (switch on, cover on, his hours, limits,
+ * replies only); this side adds its own hourly brake as a second lock.
+ */
+async function sendDueReplies(): Promise<void> {
+  if (!connected || !activeReplyTools || replying || !SEND_REPLIES) return;
+  const now = Date.now();
+  while (sentTimes.length && now - sentTimes[0] > 3600_000) sentTimes.shift();
+  if (sentTimes.length >= LOCAL_HOURLY_BRAKE) return;
+  replying = true;
+  const t = activeReplyTools;
+  try {
+    const res = await fetch(`${CRM_URL}/api/hermes/linked/outbox`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Hermes-Signature': sign(JSON.stringify({ account_id: ACCOUNT_ID, action: 'claim' })) },
+      body: JSON.stringify({ account_id: ACCOUNT_ID, action: 'claim' }),
+    });
+    if (!res.ok) return;
+    const { replies } = (await res.json()) as { replies?: Array<{ id: string; to_phone: string; text: string; reply_to_wa_id: string | null }> };
+    for (const r of (replies ?? []).slice(0, 1)) {
+      const digits = String(r.to_phone).replace(/\D/g, '');
+      const text = String(r.text ?? '').trim();
+      let result: { ok: boolean; wa_message_id?: string | null; error?: string };
+      if (digits.length < 8 || digits.length > 15 || !text || text.length > 1500) {
+        result = { ok: false, error: 'refused by the reader: bad number or text' };
+      } else {
+        const jid = `${digits}@s.whatsapp.net`;
+        try {
+          await t.presence('available');
+          if (r.reply_to_wa_id) await t.read([{ remoteJid: jid, id: r.reply_to_wa_id, fromMe: false }]);
+          await sleep(between(2_000, 6_000));
+          await t.presence('composing', jid);
+          await sleep(Math.min(25_000, Math.max(2_000, (text.length / 4) * 1000 * between(0.8, 1.2))));
+          await t.presence('paused', jid);
+          const sent = await t.send(jid, { text });
+          sentTimes.push(Date.now());
+          result = { ok: true, wa_message_id: sent?.key?.id ?? null };
+        } catch (err) {
+          result = { ok: false, error: (err as Error).message.slice(0, 200) };
+        } finally {
+          await sleep(between(3_000, 10_000));
+          await t.presence('unavailable').catch(() => undefined);
+        }
+      }
+      await post('/api/hermes/linked/outbox', { action: 'result', id: r.id, ...result }).catch((err) =>
+        console.error('[reader] could not report a reply result:', (err as Error).message),
+      );
+    }
+  } catch (err) {
+    console.error('[reader] reply check failed:', (err as Error).message);
+  } finally {
+    replying = false;
+  }
+}
 
 function sign(body: string): string {
   const t = Math.floor(Date.now() / 1000);
@@ -122,11 +200,19 @@ async function start(): Promise<void> {
     generateHighQualityLinkPreview: false,
   });
 
-  // Read-only by construction: nothing in this process can send, read-mark, show presence or edit chats.
+  // Only the paced cover-reply sender below keeps these three, and it only sends what the CRM
+  // hands it after re-checking every rule. Nothing else in this process can send, read-mark,
+  // show presence or edit chats.
+  const replyTools = {
+    send: sock.sendMessage.bind(sock),
+    read: sock.readMessages.bind(sock),
+    presence: sock.sendPresenceUpdate.bind(sock),
+  };
   const s = sock as unknown as Record<string, unknown>;
   for (const name of ['sendMessage', 'readMessages', 'sendPresenceUpdate', 'presenceSubscribe', 'chatModify', 'sendReceipts', 'updateProfileStatus', 'updateProfileName']) {
     if (typeof s[name] === 'function') s[name] = disabled(name);
   }
+  activeReplyTools = replyTools;
 
   sock.ev.on('creds.update', saveCreds);
 
@@ -144,6 +230,7 @@ async function start(): Promise<void> {
   sock.ev.on('connection.update', async ({ connection, lastDisconnect }) => {
     if (connection === 'open') {
       attempts = 0;
+      connected = true;
       const me = sock.user;
       ownPhone = (me?.id ?? '').split(':')[0].split('@')[0].replace(/\D/g, '');
       ownJids = [me?.id, (me as { lid?: string } | undefined)?.lid].filter(Boolean).map((j) => `${String(j).split(':')[0].split('@')[0]}`);
@@ -161,6 +248,7 @@ async function start(): Promise<void> {
       console.log(`[reader] connected as +${ownPhone}. Chats: ${READ_CHATS ? 'on' : 'off'}. Groups: ${GROUP_IDS.size}. Sending: disabled.`);
     }
     if (connection === 'close') {
+      connected = false;
       const code = (lastDisconnect?.error as { output?: { statusCode?: number } } | undefined)?.output?.statusCode;
       const stop = shouldStopFor(code, DisconnectReason as unknown as Record<string, number>);
       if (stop) {
@@ -194,4 +282,5 @@ if (!LIST_ONLY && !READ_CHATS && GROUP_IDS.size === 0) {
   process.exit(1);
 }
 setInterval(() => void flush(), FLUSH_MS);
+if (!LIST_ONLY) setInterval(() => void sendDueReplies(), REPLY_CHECK_MS);
 void start();

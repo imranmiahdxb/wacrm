@@ -20,6 +20,7 @@ import {
 } from '@/lib/whatsapp/inbound-processor';
 import { normalizePhone } from '@/lib/whatsapp/phone-utils';
 import { handleHermesInbound } from './inbound';
+import { cancelWaitingReplies } from './reply-outbox';
 
 export interface LinkedChatMessage {
   /** WhatsApp message id. */
@@ -140,7 +141,8 @@ async function saveOwnMessage(db: SupabaseClient, accountId: string, ownerId: st
     .from('conversations')
     .update({ last_message_text: text, last_message_at: m.sent_at, updated_at: new Date().toISOString() })
     .eq('id', conv.conversation.id);
-  // He replied himself: the drafted reply for this person is done.
+  // He replied himself: nothing of ours goes out to this person, and the draft is done.
+  await cancelWaitingReplies(db, accountId, contactOutcome.contact.id, 'answered from the phone');
   await db
     .from('tasks')
     .update({ status: 'done', completed_at: m.sent_at, sent_by_hand_at: m.sent_at })
