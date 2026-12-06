@@ -50,6 +50,7 @@ describe('shortTitle and nextStepOf', () => {
     expect(shortTitle('Follow up with Jack Cavanagh', 'Jack Cavanagh', null)).toBe('Follow up');
     expect(shortTitle('Reply to Pavel: confirm availability', 'Pavel', null)).toBe('Reply: confirm availability');
     expect(shortTitle('Follow up 971508774071', null, '971508774071')).toBe('Follow up');
+    expect(shortTitle('Reply to Павел: confirm', 'Павел', null)).toBe('Reply: confirm');
   });
   it('reads the Next step line', () => {
     expect(nextStepOf('Who: x\nNext step: Call Tuesday')).toBe('Call Tuesday');

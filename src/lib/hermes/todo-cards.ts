@@ -85,7 +85,8 @@ export function wantsOf(lead: LeadBits | null): string | null {
 export function shortTitle(title: string, name: string | null, phone: string | null): string {
   let t = title;
   for (const n of [name, phone].filter(Boolean) as string[]) {
-    t = t.replace(new RegExp(`\\s*(with|to|from)?\\s*${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i'), '');
+    // Lookahead instead of \b, so names in any script (Павел, محمد) are trimmed too.
+    t = t.replace(new RegExp(`\\s*(with|to|from)?\\s*${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=$|[\\s:,.!?])`, 'iu'), '');
   }
   t = t.replace(/\s{2,}/g, ' ').replace(/\s+:/, ':').trim();
   return t.charAt(0).toUpperCase() + t.slice(1) || title;
