@@ -82,6 +82,8 @@ let ownJids: string[] = [];
 let attempts = 0;
 let linkTries = 0;
 const MAX_LINK_TRIES = 3;
+// While linking, give up after this many closed connections rather than keep knocking.
+const MAX_LINK_CONNECTS = 5;
 let connected = false;
 let activeReplyTools: ReplyTools | null = null;
 let replying = false;
@@ -276,8 +278,9 @@ async function start(): Promise<void> {
     logger: pino({ level: 'warn' }),
     browser: Browsers.macOS('Desktop'),
     markOnlineOnConnect: false,
-    // Full chat history once, at link time, so Hermes can learn how he writes and sort old chats.
-    syncFullHistory: true,
+    // Full history makes WhatsApp refuse the link with this client (tested), so take the normal
+    // link-time history: recent messages of recent chats. That's what Hermes learns from and sorts.
+    syncFullHistory: false,
     generateHighQualityLinkPreview: false,
     // Keep the linking window open about 6 minutes, so a pairing code stays valid long enough to type.
     qrTimeout: 60_000,
@@ -366,11 +369,23 @@ async function start(): Promise<void> {
         // Exit code 2 tells pm2 not to restart it: no reconnect loop.
         process.exit(2);
       }
-      // While linking (and right after the phone accepts the code) come back fast; otherwise back off slowly.
-      const quick = linking || code === (DisconnectReason as unknown as Record<string, number>).restartRequired;
-      if (!quick) attempts++;
-      const wait = quick ? 3_000 : Math.min(600_000, 5_000 * 2 ** Math.min(attempts, 7));
-      console.warn(`[reader] connection closed (${code ?? 'unknown'}), retrying in ${Math.round(wait / 1000)}s`);
+      const R = DisconnectReason as unknown as Record<string, number>;
+      const why = (lastDisconnect?.error as Error | undefined)?.message ?? 'unknown';
+      // Right after the phone accepts the link, WhatsApp asks for one quick restart: that's expected.
+      if (code === R.restartRequired) {
+        console.warn('[reader] linked; restarting the connection once, as WhatsApp asks');
+        setTimeout(() => void start(), 2_000);
+        return;
+      }
+      // Every other close counts, linking or not, and waits longer each time. Never a tight loop.
+      attempts++;
+      if (linking && attempts > MAX_LINK_CONNECTS) {
+        console.error(`[reader] stopped: WhatsApp kept closing the link (${code ?? '?'}: ${why}). Wait an hour, then run the setup again.`);
+        writeFileSync('pairing-code.txt', 'Stopped: WhatsApp kept closing the link. Wait an hour, then run the setup again.\n');
+        process.exit(2);
+      }
+      const wait = Math.min(600_000, 5_000 * 2 ** Math.min(attempts - 1, 7));
+      console.warn(`[reader] connection closed (${code ?? 'unknown'}: ${why}), retrying in ${Math.round(wait / 1000)}s`);
       setTimeout(() => void start(), wait);
     }
   });
