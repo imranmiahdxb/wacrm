@@ -2,7 +2,7 @@
 
 // ============================================================
 // The phone app, Tinder-style: one job per card, most urgent first.
-//   Swipe right → done        Swipe left → later (tomorrow)
+//   Swipe right → done        Swipe left → later (in an hour)
 //   Swipe up    → their WhatsApp chat, with Hermes's draft typed in
 // Every swipe can be undone for a few seconds. Viewings, deal checks
 // and "who is this?" have their own buttons on the card. All changes
@@ -139,8 +139,8 @@ export default function PhonePage() {
   function meaning(dir: Swipe): string {
     if (dir === "up") return "WhatsApp";
     if (futureViewing) return t("keep");
-    if (top?.deal_id) return dir === "right" ? t("dealRight") : t("later");
-    return dir === "right" ? t("done") : t("later");
+    if (top?.deal_id) return dir === "right" ? t("dealRight") : t("inHour");
+    return dir === "right" ? t("done") : t("inHour");
   }
 
   async function swipe(dir: Swipe) {
@@ -173,7 +173,7 @@ export default function PhonePage() {
       }
       return;
     }
-    const ok = await post(task.id, dir === "right" ? { action: "done" } : { action: "snooze", hours: 24 });
+    const ok = await post(task.id, dir === "right" ? { action: "done" } : { action: "snooze", hours: 1 });
     if (!ok) {
       setGone((g) => g.filter((x) => x !== task.id));
       toast.error(t("failed"));

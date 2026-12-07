@@ -3267,7 +3267,7 @@
     "in2h": "2시간 후",
     "tomorrow": "내일",
     "nextWeek": "다음 주",
-    "snoozed": "미뤘습니다",
+    "snoozed": "1시간 후 다시",
     "changeTime": "시간 변경",
     "confirmTime": "시간 확정",
     "cancelViewing": "뷰잉 취소",
@@ -3291,6 +3291,7 @@
     "showUpcoming": "예정 {count}개 보기",
     "someone": "누군가",
     "whoIs": "누구인가요?",
-    "swipeHint": "→ 완료 · ← 나중에 · ↑ WhatsApp"
+    "swipeHint": "→ 완료 · ← 1시간 후 · ↑ WhatsApp",
+    "inHour": "1시간 후"
   }
 }

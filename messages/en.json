@@ -3267,7 +3267,7 @@
     "in2h": "In 2 hours",
     "tomorrow": "Tomorrow",
     "nextWeek": "Next week",
-    "snoozed": "Snoozed",
+    "snoozed": "Back in an hour",
     "changeTime": "Change time",
     "confirmTime": "Time agreed",
     "cancelViewing": "Cancel viewing",
@@ -3291,6 +3291,7 @@
     "showUpcoming": "Show {count} upcoming",
     "someone": "Someone",
     "whoIs": "Who is this?",
-    "swipeHint": "→ done · ← later · ↑ WhatsApp"
+    "swipeHint": "→ done · ← in 1 hour · ↑ WhatsApp",
+    "inHour": "In 1 hour"
   }
 }
