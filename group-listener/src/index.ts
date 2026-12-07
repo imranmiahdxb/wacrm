@@ -76,7 +76,7 @@ const LOCAL_MANUAL_BRAKE = 80;
 const REPLY_CHECK_MS = 10_000;
 // Voice notes are downloaded (read-only) and sent to the CRM to be transcribed. TRANSCRIBE_VOICE=off turns it off.
 const TRANSCRIBE_VOICE = (env('TRANSCRIBE_VOICE', false) || 'on').toLowerCase() !== 'off';
-// PDFs and documents from chats are stored so the CRM shows them. SAVE_MEDIA=off turns it off.
+// Client documents from chats (PDFs, and photos of IDs/deeds) are kept privately so the CRM shows them. SAVE_MEDIA=off turns it off.
 const SAVE_MEDIA = (env('SAVE_MEDIA', false) || 'on').toLowerCase() !== 'off';
 const logger = pino({ level: 'warn' });
 
@@ -281,12 +281,14 @@ async function processVoice(): Promise<void> {
   }
 }
 
-// PDFs and other documents: downloaded (read-only, like opening them on the phone), uploaded
-// straight to the CRM's storage, then sent with the message so the chat shows them. Photos and
-// videos are not stored (they stay on the phone and show as "[photo]" / "[video]").
-// Over 16 MB or failing three times: the message still arrives, without the file.
+// Client documents, downloaded read-only (like opening them on the phone):
+//  • PDFs and office files: uploaded straight to the CRM's private storage, then sent with the message.
+//  • Photos: sent to the CRM, which keeps only those that are documents (title deed, Emirates ID,
+//    passport, Ejari, cheque…). Ordinary photos and all videos stay on the phone ("[photo]", "[video]").
+// Too big or failing three times: the message still arrives, without the file.
 const MAX_MEDIA_BYTES = 16 * 1024 * 1024;
-const MEDIA_KINDS = new Set(['document']);
+const MEDIA_KINDS = new Set(['document', 'image']);
+const MAX_PHOTO_BYTES = 3 * 1024 * 1024;
 const mediaQueue: { msg: WAMessage; out: ChatOut; tries: number }[] = [];
 let mediaBusy = false;
 
@@ -308,18 +310,25 @@ async function processMedia(): Promise<void> {
     while (mediaQueue.length) {
       const item = mediaQueue[0];
       const m = unwrap(item.msg.message);
-      const media = m?.imageMessage ?? m?.videoMessage ?? m?.documentMessage ?? m?.stickerMessage ?? null;
+      const isPhoto = Boolean(m?.imageMessage);
+      const media = m?.imageMessage ?? m?.documentMessage ?? null;
       const size = Number(media?.fileLength ?? 0);
       const mime = (media?.mimetype ?? '').split(';')[0].trim();
       const fileName = m?.documentMessage?.fileName ?? null;
-      if (!media || !mime || size > MAX_MEDIA_BYTES) {
+      if (!media || !mime || size > (isPhoto ? MAX_PHOTO_BYTES : MAX_MEDIA_BYTES)) {
         chatQueue.push(item.out);
         mediaQueue.shift();
         continue;
       }
       try {
         const buf = (await downloadMediaMessage(item.msg, 'buffer', {}, { logger, reuploadRequest: mediaReupload })) as Buffer;
-        if (buf.length > MAX_MEDIA_BYTES) throw new Error('too large');
+        if (buf.length > (isPhoto ? MAX_PHOTO_BYTES : MAX_MEDIA_BYTES)) throw new Error('too large');
+        if (isPhoto) {
+          // The CRM checks it, keeps it only if it's a document, and files the message itself.
+          await post('/api/hermes/linked/photo', { own_phone: ownPhone, message: item.out, image_b64: buf.toString('base64'), mime });
+          mediaQueue.shift();
+          continue;
+        }
         const { path, url } = await signedJson<{ path: string; url: string }>('/api/hermes/linked/media-upload', {
           message_id: item.out.id, mime, size: buf.length,
         });

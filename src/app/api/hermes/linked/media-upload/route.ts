@@ -1,8 +1,8 @@
 // ============================================================
 // POST /api/hermes/linked/media-upload — the reader asks where to put a
-// photo, video, PDF or audio file from a chat. Signed like the other
+// PDF or office document from a chat (photos go through /linked/photo). Signed like the other
 // reader routes. Returns a one-time upload URL into the chat-media bucket
-// (the file goes straight to storage, not through Vercel), and the path
+// into the PRIVATE client-docs bucket (the file goes straight to storage, not through Vercel), and the path
 // to send back with the message.
 // Body: { account_id, message_id, mime, size }
 // ============================================================
@@ -10,7 +10,7 @@
 import { NextResponse } from 'next/server';
 import { verifySignatureHeader } from '@/lib/webhooks/sign';
 import { supabaseAdmin } from '@/lib/ai/admin-client';
-import { mediaPathFor, MEDIA_MAX_BYTES, mediaAllowed } from '@/lib/hermes/linked-media';
+import { MEDIA_BUCKET, mediaPathFor, MEDIA_MAX_BYTES, mediaAllowed } from '@/lib/hermes/linked-media';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -35,7 +35,7 @@ export async function POST(request: Request) {
   const path = mediaPathFor(body.account_id, body.message_id ?? '', mime);
   if (!path) return NextResponse.json({ error: 'bad message_id' }, { status: 400 });
 
-  const { data, error } = await supabaseAdmin().storage.from('chat-media').createSignedUploadUrl(path, { upsert: true });
+  const { data, error } = await supabaseAdmin().storage.from(MEDIA_BUCKET).createSignedUploadUrl(path, { upsert: true });
   if (error || !data) {
     console.error('[hermes/linked] media upload url failed:', error?.message);
     return NextResponse.json({ error: 'storage unavailable' }, { status: 503 });

@@ -22,6 +22,7 @@ import { normalizePhone } from '@/lib/whatsapp/phone-utils';
 import { handleHermesInbound } from './inbound';
 import { flagLeadCheck } from './lead-intel';
 import { audienceOfType } from './style-audience';
+import { DOC_LABEL, mediaUrlFor, type DocKind } from './linked-media';
 import { cancelWaitingReplies } from './reply-outbox';
 
 export interface LinkedChatMessage {
@@ -43,6 +44,8 @@ export interface LinkedChatMessage {
   media_path?: string | null;
   media_mime?: string | null;
   file_name?: string | null;
+  /** What a kept photo shows (title_deed, emirates_id…); set by the server, never by the reader. */
+  doc_kind?: string | null;
 }
 
 const KINDS = new Set(['text', 'image', 'video', 'document', 'audio', 'voice', 'sticker', 'location', 'contact', 'other']);
@@ -238,14 +241,18 @@ export function mediaFields(m: Pick<LinkedChatMessage, 'kind' | 'text' | 'file_n
   return { content_type, content_text };
 }
 
-/** Points the saved message at the file the reader uploaded, so the chat shows the photo, video or PDF. */
+/** Points the saved message at the privately stored file, so the chat shows the document. */
 async function attachMedia(db: SupabaseClient, accountId: string, m: LinkedChatMessage): Promise<void> {
   if (!m.media_path || !m.media_path.startsWith(`${accountId}/`)) return;
-  const { data: pub } = db.storage.from('chat-media').getPublicUrl(m.media_path);
   const { content_type, content_text } = mediaFields(m);
+  const docKind = m.doc_kind ?? (content_type === 'document' ? 'other_document' : null);
   const { data: rows } = await db.from('messages').select('id, conversation:conversations!inner(account_id)')
     .eq('message_id', m.id).eq('conversation.account_id', accountId).limit(2);
   for (const r of rows ?? []) {
-    await db.from('messages').update({ content_type, content_text, media_url: pub.publicUrl, media_type: m.media_mime }).eq('id', r.id);
+    await db.from('messages').update({
+      content_type,
+      content_text: content_type === 'image' && docKind ? (content_text ?? DOC_LABEL[docKind as DocKind] ?? null) : content_text,
+      media_url: mediaUrlFor(m.media_path), media_type: m.media_mime, doc_kind: docKind,
+    }).eq('id', r.id);
   }
 }
