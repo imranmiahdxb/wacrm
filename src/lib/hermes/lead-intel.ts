@@ -19,6 +19,7 @@ import { loadAiConfig } from '@/lib/ai/config';
 import { generateReply } from '@/lib/ai/generate';
 import { transcript, type TranscriptRow } from './client-summary';
 import { localToUtcIso } from './tasks';
+import { alertHot, hotReason } from './hot-alert';
 import { fileDeal, fileListings, fileRequirement, parseDeal, parseListings, type DealSignal, type ListingSignal } from './deal-desk';
 
 export const LEAD_MESSAGES = 80;
@@ -87,6 +88,8 @@ export interface LeadInfo {
   deal: DealSignal | null;
   /** Specific units shared in the chat (by owners or agents). */
   listings: ListingSignal[];
+  /** Why he should reply now, when they're ready to act and waiting on him. */
+  hot: string | null;
 }
 
 export function buildLeadPrompt(operatorName: string, todayLine: string): string {
@@ -106,10 +109,12 @@ Return ONLY JSON, no markdown:
  "wants_other_options":true if they asked about or are open to other properties than the one they enquired about,
  "viewings":[{"date":"YYYY-MM-DD","time":"HH:mm" or null,"place":"building and unit, or what is being viewed","status":"proposed"|"confirmed"|"cancelled"|"done"}],
  "deal":{"kind":"rent"|"sale","side":"landlord"|"tenant"|"buyer"|"seller","unit":"building and unit" or null,"stage":"enquiry"|"viewing"|"offer"|"agreed"|"paperwork"|"won"|"lost","value_aed":number or null} or null,
+ "hot":"one short line, max 12 words, on why ${operatorName} should reply right now" or null,
  "listings":[{"building":"...","unit_no":"...","beds":number or null (0 = studio),"size_sqft":number or null,"rent_aed":yearly number or null,"price_aed":number or null,"furnished":true|false|null,"cheques":number or null,"available_from":"YYYY-MM-DD" or null,"status":"available"|"let"|"sold"}]}
 
 Viewings: "place" is the building and unit number (e.g. "Burj Crown 2304"); if the unit isn't named in the chat, use the building or the listing they enquired about. Never write "this unit" or "the place".
 List every viewing discussed, latest state only, one entry per viewing (if a viewing was moved, give only the new date). "confirmed" means both sides agreed a day; "proposed" means suggested but not agreed. Work out real dates from words like "tomorrow" or "Saturday" using the message's date. Times are Dubai time, 24h.
+Hot: only when THEIR latest messages show they are ready to act now and are waiting on ${operatorName}: they want to view today or tomorrow or confirm a viewing time, make or ask about an offer, say they'll take it or are ready to sign, ask for the contract, Ejari, deposit, payment or cheque details, have a firm budget and a move-in within about two weeks and ask what's available, an owner is ready to list or hand over keys, or they say they're about to go with another agent. null for thanks/ok, browsing, friends or colleagues chatting, or anything ${operatorName} has already answered.
 Deal: only when this chat is a real piece of business ${operatorName} is working on (renting out or renting, buying or selling a property). Stage: "enquiry" = asked about it; "viewing" = viewing booked or done; "offer" = an offer or price being negotiated; "agreed" = terms agreed; "paperwork" = contract, Ejari, deposit, MOU/Form F, cheques being collected; "won" = moved in, keys handed over, or transfer done; "lost" = they went elsewhere, it's no longer available, or they're not interested. value_aed = the yearly rent or the price agreed or asked. null when the chat isn't a deal (e.g. friends, admin, a colleague chatting).
 Listings: only specific units with a building AND a unit number that someone shared (an owner offering their unit, an agent sending one, or ${operatorName} sending options). Prices in AED as plain numbers (130k = 130000).
 Only what the chat says. Never invent numbers, names, dates or units. Use [] and null when unknown.`;
@@ -151,6 +156,7 @@ export function parseLeadInfo(raw: string, links: PortalLink[]): LeadInfo | null
     portal_links: links,
     deal: parseDeal(j.deal),
     listings: parseListings(j.listings),
+    hot: str(j.hot, 120),
   };
 }
 
@@ -249,7 +255,7 @@ export async function analyzeLead(
     const [{ data: rows }, { data: contact }, { count }] = await Promise.all([
       db.from('messages').select('sender_type, content_text, created_at').eq('conversation_id', conversationId)
         .eq('content_type', 'text').order('created_at', { ascending: false }).limit(LEAD_MESSAGES),
-      db.from('contacts').select('name, phone, contact_type').eq('account_id', accountId).eq('id', contactId).maybeSingle(),
+      db.from('contacts').select('name, phone, contact_type, lead_info, hot_alert_at').eq('account_id', accountId).eq('id', contactId).maybeSingle(),
       db.from('messages').select('id', { count: 'exact', head: true }).eq('conversation_id', conversationId),
     ]);
     const chat = ((rows ?? []) as TranscriptRow[]).reverse();
@@ -299,6 +305,22 @@ export async function analyzeLead(
           purpose: info.purpose === 'buy' ? 'buy' : info.purpose === 'rent' ? 'rent' : null,
           areas: info.areas, buildings: info.buildings, bedrooms: info.bedrooms, budget: info.budget, move_in: info.move_in, other: info.other,
         }).catch((e) => console.error('[hermes/lead] requirement:', e));
+      }
+    }
+    // Ready to act and waiting on him: bring it to his attention now.
+    if (type !== 'other') {
+      const last = chat[chat.length - 1];
+      const prev = (contact?.lead_info as { deal?: { stage?: string } | null } | null)?.deal?.stage ?? null;
+      const why = hotReason({
+        aiHot: info.hot, prevStage: prev, newStage: info.deal?.stage ?? null,
+        lastFromThem: last?.sender_type === 'customer', lastAt: last ? Date.parse(last.created_at) : NaN,
+        now: now.getTime(), lastAlertAt: contact?.hot_alert_at ? Date.parse(contact.hot_alert_at as string) : null,
+      });
+      if (why) {
+        await alertHot(db, accountId, {
+          contactId, conversationId, who, phone: (contact?.phone as string | null) ?? null, why,
+          said: last?.content_text ?? null, timezone: opts.timezone,
+        }, now).catch((e) => console.error('[hermes/lead] hot alert:', e));
       }
     }
     return info;

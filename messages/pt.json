@@ -3228,6 +3228,8 @@
     "backfillOff": "Parou de buscar histórico",
     "on": "Ligado",
     "off": "Desligado",
-    "failed": "Não foi possível salvar. Tente de novo."
+    "failed": "Não foi possível salvar. Tente de novo.",
+    "hotTitle": "🔥 Alertas de leads quentes",
+    "hotDesc": "Quando um cliente está pronto para agir e à espera da sua resposta (quer visitar hoje, faz uma oferta, pede o contrato), aparece no topo de Precisa de si, no sino, no seu Google Calendar (o telemóvel vibra; das 23:00 às 08:00 espera até às 8) e como nota no seu chat do WhatsApp “Mensagem para si”. No máximo uma vez por pessoa a cada 6 horas."
   }
 }

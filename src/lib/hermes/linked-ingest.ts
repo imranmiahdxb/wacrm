@@ -21,6 +21,7 @@ import {
 import { normalizePhone } from '@/lib/whatsapp/phone-utils';
 import { handleHermesInbound } from './inbound';
 import { flagLeadCheck } from './lead-intel';
+import { HOT_PREFIX } from './hot-alert';
 import { closeAnsweredTasks } from './answered';
 import { audienceOfType } from './style-audience';
 import { DOC_LABEL, mediaUrlFor, type DocKind } from './linked-media';
@@ -205,7 +206,11 @@ export async function ingestLinkedMessages(
 
   for (const m of messages.sort((a, b) => Date.parse(a.sent_at) - Date.parse(b.sent_at))) {
     try {
-      if (m.self) {
+      if (m.self && (m.text ?? '').startsWith(HOT_PREFIX)) {
+        // Our own hot-lead note to him coming back: not an instruction.
+        result.skipped++;
+        continue;
+      } else if (m.self) {
         // "Message yourself": from his own number, so Hermes treats it as the operator.
         await receive(db, accountId, ownerId, m);
         result.notes++;

@@ -26,16 +26,18 @@ export function LinkedWhatsAppPanel() {
   const reader = useReaderStatus();
   const [showMeta, setShowMeta] = useState(false);
   const [backfill, setBackfill] = useState<{ on: boolean; done: number; total: number } | null>(null);
+  const [hot, setHot] = useState<boolean | null>(null);
 
   useEffect(() => {
     const db = createClient();
     const id = setTimeout(async () => {
       const [{ data: s }, { count: total }, { count: done }] = await Promise.all([
-        db.from('assistant_settings').select('backfill_enabled').maybeSingle(),
+        db.from('assistant_settings').select('backfill_enabled, hot_alerts').maybeSingle(),
         db.from('conversations').select('id', { count: 'exact', head: true }),
         db.from('conversations').select('id', { count: 'exact', head: true }).eq('backfill_done', true),
       ]);
       setBackfill({ on: s?.backfill_enabled === true, done: done ?? 0, total: total ?? 0 });
+      setHot(s?.hot_alerts !== false);
     }, 0);
     return () => clearTimeout(id);
   }, []);
@@ -48,6 +50,14 @@ export function LinkedWhatsAppPanel() {
     if (error) return toast.error(t('failed'));
     setBackfill((b) => (b ? { ...b, on } : b));
     toast.success(on ? t('backfillOn') : t('backfillOff'));
+  }
+  async function toggleHot(on: boolean) {
+    const db = createClient();
+    const { data: s } = await db.from('assistant_settings').select('account_id').maybeSingle();
+    if (!s) return toast.error(t('failed'));
+    const { error } = await db.from('assistant_settings').update({ hot_alerts: on }).eq('account_id', s.account_id);
+    if (error) return toast.error(t('failed'));
+    setHot(on);
   }
   const phone = reader.phone ? `+${reader.phone.replace(/\D/g, '')}` : null;
 
@@ -80,6 +90,19 @@ export function LinkedWhatsAppPanel() {
           <li>{t('how3')}</li>
           <li>{t('how4')}</li>
         </ul>
+      </div>
+
+      <div className="space-y-2 rounded-lg border p-4 text-sm">
+        <div className="flex items-center justify-between gap-3">
+          <div className="font-medium">{t('hotTitle')}</div>
+          {hot !== null && (
+            <label className="inline-flex cursor-pointer items-center gap-2">
+              <span className="text-xs text-muted-foreground">{hot ? t('on') : t('off')}</span>
+              <input type="checkbox" className="h-4 w-4" checked={hot} onChange={(e) => void toggleHot(e.target.checked)} />
+            </label>
+          )}
+        </div>
+        <p className="text-muted-foreground">{t('hotDesc')}</p>
       </div>
 
       <div className="space-y-2 rounded-lg border p-4 text-sm">

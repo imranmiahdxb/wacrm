@@ -26,6 +26,7 @@ import { audienceOfType } from './style-audience';
 import { validCallback } from './notes-extract';
 import { computeCallback, type CallbackIntent, type Temperature } from './callbacks';
 import { loadCallbackRules, localToUtcIso, logActivity, todayIn } from './tasks';
+import { alertHot } from './hot-alert';
 
 export interface CoverDecision {
   reply: string | null;
@@ -348,6 +349,10 @@ export async function handleCoverMessage(
     if (openAsk) await db.from('tasks').update(needsYou).eq('id', openAsk.id);
     else await db.from('tasks').insert({ account_id: accountId, contact_id: contactId, type: 'approval', source: 'assistant', ...needsYou });
     if (decision.urgent) {
+      await alertHot(db, accountId, {
+        contactId, conversationId, who: contact.name ?? contact.phone ?? 'A client', phone: contact.phone ?? null,
+        why: decision.handoff_reason ?? 'needs you now', said: incomingText, timezone: s.timezone ?? 'Asia/Dubai',
+      }).catch((e) => console.error('[hermes/cover] hot alert:', e));
       await notifyOperator(db, accountId, s, `Urgent: ${contact.name ?? contact.phone} needs you. ${decision.handoff_reason ?? ''}\n"${incomingText.slice(0, 200)}"`);
     }
   }
