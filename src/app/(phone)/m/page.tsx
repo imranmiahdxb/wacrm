@@ -26,6 +26,11 @@ type Swipe = "right" | "left" | "up";
 const RANK: Record<Attention, number> = { needs_you: 0, overdue: 1, today: 2, week: 3, later: 4 };
 const THRESHOLD = 90;
 
+/** In the deck now: no time, or its time has come (a couple of minutes' grace). */
+function dueNow(t: { due_at: string | null }, now: number): boolean {
+  return !t.due_at || Date.parse(t.due_at) <= now + 2 * 60_000;
+}
+
 function waLink(phone: string | null | undefined, text: string | null): string | null {
   const digits = (phone ?? "").replace(/\D/g, "");
   if (digits.length < 8) return null;
@@ -98,11 +103,18 @@ export default function PhonePage() {
     const ranked = tasks
       .filter((x) => !gone.includes(x.id))
       .map((x) => ({ task: x, att: taskAttention(x, now, tz) }))
-      .filter((x) => showAll || RANK[x.att] <= RANK.today)
+      // Only what's due now: a job pushed back an hour (or due later today) waits until its time comes.
+      .filter((x) => showAll || dueNow(x.task, now))
       .sort((a, b) => RANK[a.att] - RANK[b.att] || Date.parse(a.task.due_at ?? "9999-01-01") - Date.parse(b.task.due_at ?? "9999-01-01"));
     return [...ranked.filter((x) => !skipped.includes(x.task.id)), ...ranked.filter((x) => skipped.includes(x.task.id))];
   }, [tasks, gone, skipped, now, tz, showAll]);
-  const laterCount = useMemo(() => tasks.filter((x) => !gone.includes(x.id) && RANK[taskAttention(x, now, tz)] > RANK.today).length, [tasks, gone, now, tz]);
+  const laterCount = useMemo(() => tasks.filter((x) => !gone.includes(x.id) && !dueNow(x, now)).length, [tasks, gone, now]);
+
+  // Keep "now" moving, so jobs pushed back an hour come back on their own.
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(id);
+  }, []);
 
   const top = deck[0]?.task ?? null;
   const under = deck[1]?.task ?? null;
