@@ -7,6 +7,7 @@
 // he answered himself, or the person went quiet for 24 hours.
 // ============================================================
 
+import { closeAnsweredTasks } from './answered';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { inHours, replyDelays, scheduleReplyAt, type MsgTime } from './human-timing';
 import { logActivity } from './tasks';
@@ -344,8 +345,7 @@ async function recordManualResult(
   // He replied himself: his drafted reply and any waiting cover reply for this person are done.
   const { data: o } = await db.from('reply_outbox').select('account_id, contact_id').eq('id', row.id).maybeSingle();
   if (o) {
-    await db.from('tasks').update({ status: 'done', completed_at: now.toISOString(), sent_by_hand_at: now.toISOString() })
-      .eq('account_id', o.account_id).eq('contact_id', o.contact_id).eq('type', 'whatsapp').eq('source', 'assistant').eq('status', 'open');
+    await closeAnsweredTasks(db, o.account_id as string, o.contact_id as string, now.toISOString());
     await db.from('reply_outbox').update({ status: 'cancelled', error: 'he replied himself' })
       .eq('account_id', o.account_id).eq('contact_id', o.contact_id).eq('kind', 'cover').eq('status', 'scheduled');
   }

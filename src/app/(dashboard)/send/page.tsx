@@ -46,6 +46,7 @@ export default function SendListPage() {
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [recent, setRecent] = useState<Record<string, { from_me: boolean; text: string; at: string }[]>>({});
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -61,9 +62,28 @@ export default function SendListPage() {
         .limit(300),
       supabase.from('assistant_settings').select('operator_name').maybeSingle(),
     ]);
-    setRows((data ?? []) as unknown as SendListRow[]);
+    const loaded = (data ?? []) as unknown as SendListRow[];
+    setRows(loaded);
     if (settings?.operator_name) setOperatorName(settings.operator_name);
     setLoading(false);
+    // The last few messages of each chat on the list, so he can see what was said (and that he already replied).
+    const contactIds = [...new Set(loaded.map((r) => (r as unknown as { contact?: { id?: string } }).contact?.id).filter(Boolean))] as string[];
+    if (contactIds.length) {
+      const { data: convs } = await supabase.from('conversations').select('id, contact_id').in('contact_id', contactIds.slice(0, 60));
+      const byConv = new Map((convs ?? []).map((c) => [c.id as string, c.contact_id as string]));
+      const lists = await Promise.all([...byConv.keys()].map((id) =>
+        supabase.from('messages').select('conversation_id, sender_type, content_text, created_at')
+          .eq('conversation_id', id).order('created_at', { ascending: false }).limit(4)));
+      const out: Record<string, { from_me: boolean; text: string; at: string }[]> = {};
+      for (const res of lists) {
+        for (const m of (res.data ?? []).reverse()) {
+          const cid = byConv.get(m.conversation_id as string);
+          if (!cid) continue;
+          (out[cid] ??= []).push({ from_me: m.sender_type !== 'customer', text: (m.content_text as string | null) ?? '', at: m.created_at as string });
+        }
+      }
+      setRecent(out);
+    }
   }, [supabase]);
 
   useEffect(() => {
@@ -250,6 +270,23 @@ export default function SendListPage() {
                     <div className="text-muted-foreground text-sm">
                       {item.why}
                     </div>
+                    {(recent[item.contactId] ?? []).length > 0 && (
+                      <div className="mt-2 space-y-1 rounded-md bg-muted/40 p-2 text-sm">
+                        {recent[item.contactId].slice(-4).map((m, i) => (
+                          <div key={i} className={m.from_me ? 'text-right' : ''}>
+                            <span className={`inline-block max-w-[85%] whitespace-pre-line rounded-md px-2 py-1 text-left ${m.from_me ? 'bg-primary/10' : 'bg-background'}`}>
+                              <span className="block text-[10px] text-muted-foreground">
+                                {m.from_me ? t('you') : item.name} · {new Date(m.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                              </span>
+                              {m.text.length > 300 ? `${m.text.slice(0, 300)}…` : m.text}
+                            </span>
+                          </div>
+                        ))}
+                        {recent[item.contactId].at(-1)?.from_me && (
+                          <div className="text-xs font-medium text-emerald-700 dark:text-emerald-400">{t('youReplied')}</div>
+                        )}
+                      </div>
+                    )}
                     {section === 'needsYou' ? (
                       <div className="mt-2 flex flex-wrap gap-2">
                         {item.whoIs ? (

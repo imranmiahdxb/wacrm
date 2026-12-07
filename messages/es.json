@@ -3088,7 +3088,9 @@
       "other": "Personal"
     },
     "done": "Hecho",
-    "redraft": "Rehacer"
+    "redraft": "Rehacer",
+    "you": "Tú",
+    "youReplied": "Ya has respondido. Pulsa Hecho si no hace falta nada más."
   },
   "Todo": {
     "title": "Pendientes",

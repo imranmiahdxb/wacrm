@@ -21,6 +21,7 @@ import {
 import { normalizePhone } from '@/lib/whatsapp/phone-utils';
 import { handleHermesInbound } from './inbound';
 import { flagLeadCheck } from './lead-intel';
+import { closeAnsweredTasks } from './answered';
 import { audienceOfType } from './style-audience';
 import { DOC_LABEL, mediaUrlFor, type DocKind } from './linked-media';
 import { cancelWaitingReplies } from './reply-outbox';
@@ -179,14 +180,7 @@ async function saveOwnMessage(db: SupabaseClient, accountId: string, ownerId: st
   await cancelWaitingReplies(db, accountId, contactOutcome.contact.id, 'answered from the phone');
   // He often confirms a viewing or price himself: look at the chat on the next tick.
   await flagLeadCheck(db, accountId, contactOutcome.contact.id, m.text);
-  await db
-    .from('tasks')
-    .update({ status: 'done', completed_at: m.sent_at, sent_by_hand_at: m.sent_at })
-    .eq('account_id', accountId)
-    .eq('contact_id', contactOutcome.contact.id)
-    .eq('type', 'whatsapp')
-    .eq('source', 'assistant')
-    .eq('status', 'open');
+  await closeAnsweredTasks(db, accountId, contactOutcome.contact.id, m.sent_at);
   return true;
 }
 
@@ -256,3 +250,4 @@ async function attachMedia(db: SupabaseClient, accountId: string, m: LinkedChatM
     }).eq('id', r.id);
   }
 }
+

@@ -3088,7 +3088,9 @@
       "other": "Personal"
     },
     "done": "Done",
-    "redraft": "Redraft"
+    "redraft": "Redraft",
+    "you": "You",
+    "youReplied": "You've already replied. Tap Done if nothing else is needed."
   },
   "Todo": {
     "title": "To-do",

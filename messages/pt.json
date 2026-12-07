@@ -3088,7 +3088,9 @@
       "other": "Pessoal"
     },
     "done": "Feito",
-    "redraft": "Refazer"
+    "redraft": "Refazer",
+    "you": "Você",
+    "youReplied": "Você já respondeu. Toque em Feito se não precisar de mais nada."
   },
   "Todo": {
     "title": "Tarefas",
