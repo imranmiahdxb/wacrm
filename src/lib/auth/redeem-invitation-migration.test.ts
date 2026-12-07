@@ -16,6 +16,8 @@ const tablesWithoutDomainData = new Set([
   "pending_message_statuses",
   // A Google sign-in link, not business data: deleted with the account.
   "google_calendar_links",
+  // Imran's answers about deals Hermes filed: only made from contacts and deals, which are checked.
+  "deal_reviews",
 ]);
 
 function accountScopedTables(): Set<string> {

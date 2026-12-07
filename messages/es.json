@@ -3231,5 +3231,20 @@
     "failed": "No se pudo guardar. Inténtalo de nuevo.",
     "hotTitle": "🔥 Avisos de leads calientes",
     "hotDesc": "Cuando un cliente está listo para actuar y espera tu respuesta (quiere ver hoy, hace una oferta, pide el contrato), aparece arriba en Te necesita, en la campana, en tu Google Calendar (tu móvil vibra; de 23:00 a 08:00 espera hasta las 8) y como nota en tu chat de WhatsApp “Mensaje a ti mismo”. Como mucho una vez por persona cada 6 horas."
+  },
+  "DealCheck": {
+    "right": "Correcto",
+    "moveTo": "Mover a…",
+    "leasing": "Alquiler",
+    "sales": "Ventas",
+    "notDeal": "No es un trato",
+    "thanks": "Gracias, anotado",
+    "moved": "Movido. Hermes aprenderá de esto",
+    "removed": "Eliminado. Hermes no volverá a registrar este chat como trato",
+    "failed": "No se pudo guardar",
+    "bannerTitle": "{count, plural, one {# trato registrado por Hermes necesita revisión} other {# tratos registrados por Hermes necesitan revisión}}",
+    "bannerDesc": "Dile si cada uno es correcto. Aprende de tus respuestas.",
+    "bannerShow": "Revisarlos",
+    "bannerHide": "Ocultar"
   }
 }

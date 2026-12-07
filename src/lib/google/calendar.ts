@@ -117,6 +117,8 @@ export interface SyncTask {
   status: string;
   gcal_event_id: string | null;
   gcal_hash: string | null;
+  /** Set on "Check deal" questions, which stay off the calendar. */
+  deal_id?: string | null;
   contact: { name: string | null; phone: string | null } | null;
 }
 
@@ -154,7 +156,7 @@ export function inWindow(dueAt: string, now: Date): boolean {
 
 /** Pure: what to do with a task on push. */
 export function pushAction(t: SyncTask, hash: string, now: Date): 'create' | 'update' | 'delete' | 'none' {
-  const wanted = t.status === 'open' && inWindow(t.due_at, now);
+  const wanted = t.status === 'open' && inWindow(t.due_at, now) && !t.deal_id;
   if (!wanted) return t.gcal_event_id ? 'delete' : 'none';
   if (!t.gcal_event_id) return 'create';
   return t.gcal_hash === hash ? 'none' : 'update';
@@ -178,7 +180,7 @@ interface GEvent {
   extendedProperties?: { private?: { task_id?: string } };
 }
 
-const SELECT = 'id, title, reason, draft_message, due_at, priority, type, status, gcal_event_id, gcal_hash, contact:contacts(name, phone)';
+const SELECT = 'id, title, reason, draft_message, due_at, priority, type, status, gcal_event_id, gcal_hash, deal_id, contact:contacts(name, phone)';
 
 export async function syncCalendar(db: SupabaseClient, accountId: string, now = new Date()): Promise<{ pushed: number; pulled: number } | null> {
   const { data: link } = await db.from('google_calendar_links').select('account_id, refresh_token, calendar_id, sync_token').eq('account_id', accountId).maybeSingle();

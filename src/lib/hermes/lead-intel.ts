@@ -20,6 +20,7 @@ import { generateReply } from '@/lib/ai/generate';
 import { transcript, type TranscriptRow } from './client-summary';
 import { localToUtcIso } from './tasks';
 import { alertHot, hotReason } from './hot-alert';
+import { loadCorrections } from './deal-review';
 import { fileDeal, fileListings, fileRequirement, parseDeal, parseListings, type DealSignal, type ListingSignal } from './deal-desk';
 
 export const LEAD_MESSAGES = 80;
@@ -92,7 +93,7 @@ export interface LeadInfo {
   hot: string | null;
 }
 
-export function buildLeadPrompt(operatorName: string, todayLine: string): string {
+export function buildLeadPrompt(operatorName: string, todayLine: string, corrections: string[] = []): string {
   return `You read WhatsApp chats for ${operatorName}, a Dubai real estate broker, and note what matters about the lead. Now is ${todayLine} (Dubai time).
 Leads often start with a Bayut, Property Finder or Dubizzle link to a listing. Viewings, prices, move-in dates and searches for other properties come up later in the chat.
 
@@ -117,7 +118,7 @@ List every viewing discussed, latest state only, one entry per viewing (if a vie
 Hot: only when THEIR latest messages show they are ready to act now and are waiting on ${operatorName}: they want to view today or tomorrow or confirm a viewing time, make or ask about an offer, say they'll take it or are ready to sign, ask for the contract, Ejari, deposit, payment or cheque details, have a firm budget and a move-in within about two weeks and ask what's available, an owner is ready to list or hand over keys, or they say they're about to go with another agent. null for thanks/ok, browsing, friends or colleagues chatting, or anything ${operatorName} has already answered.
 Deal: only when this chat is a real piece of business ${operatorName} is working on (renting out or renting, buying or selling a property). Stage: "enquiry" = asked about it; "viewing" = viewing booked or done; "offer" = an offer or price being negotiated; "agreed" = terms agreed; "paperwork" = contract, Ejari, deposit, MOU/Form F, cheques being collected; "won" = moved in, keys handed over, or transfer done; "lost" = they went elsewhere, it's no longer available, or they're not interested. value_aed = the yearly rent or the price agreed or asked. null when the chat isn't a deal (e.g. friends, admin, a colleague chatting).
 Listings: only specific units with a building AND a unit number that someone shared (an owner offering their unit, an agent sending one, or ${operatorName} sending options). Prices in AED as plain numbers (130k = 130000).
-Only what the chat says. Never invent numbers, names, dates or units. Use [] and null when unknown.`;
+Only what the chat says. Never invent numbers, names, dates or units. Use [] and null when unknown.${corrections.length ? `\n\n${operatorName} has corrected where you filed deals before. Learn from it (same kind of chat, same answer):\n${corrections.join('\n')}` : ''}`;
 }
 
 const STATUSES = new Set(['proposed', 'confirmed', 'cancelled', 'done']);
@@ -268,7 +269,7 @@ export async function analyzeLead(
     const todayLine = now.toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: opts.timezone });
     const result = await generateReply({
       config,
-      systemPrompt: buildLeadPrompt(opts.operatorName, todayLine),
+      systemPrompt: buildLeadPrompt(opts.operatorName, todayLine, await loadCorrections(db, accountId).catch(() => [])),
       messages: [{ role: 'user', content: `CONVERSATION (oldest first):\n${text}` }],
     });
     const info = parseLeadInfo(result.text, links);

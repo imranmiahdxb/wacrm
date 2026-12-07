@@ -3231,5 +3231,20 @@
     "failed": "Couldn't save. Try again.",
     "hotTitle": "🔥 Hot lead alerts",
     "hotDesc": "When a client is ready to act and waiting on you (wants to view today, makes an offer, asks for the contract), it goes to the top of Needs you, the bell, your Google Calendar (so your phone buzzes; 23:00–08:00 it waits until 8am) and a note in your WhatsApp “Message yourself” chat. At most once per person every 6 hours."
+  },
+  "DealCheck": {
+    "right": "Right",
+    "moveTo": "Move to…",
+    "leasing": "Leasing",
+    "sales": "Sales",
+    "notDeal": "Not a deal",
+    "thanks": "Thanks, noted",
+    "moved": "Moved. Hermes will learn from this",
+    "removed": "Removed. Hermes won't file this chat as a deal again",
+    "failed": "Couldn't save that",
+    "bannerTitle": "{count, plural, one {# deal Hermes filed needs a check} other {# deals Hermes filed need a check}}",
+    "bannerDesc": "Tell it if each one is right. It learns from your answers.",
+    "bannerShow": "Check them",
+    "bannerHide": "Hide"
   }
 }

@@ -7,6 +7,7 @@ import { PipelineBoard } from "@/components/pipelines/pipeline-board";
 import { PipelineSettings } from "@/components/pipelines/pipeline-settings";
 import { DealForm } from "@/components/pipelines/deal-form";
 import { PipelineAnalytics } from "@/components/pipelines/pipeline-analytics";
+import { DealChecks } from "@/components/hermes/deal-checks";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -240,9 +241,21 @@ export default function PipelinesPage() {
       if (error) {
         toast.error(t("toastFailedMoveDeal"));
         refreshDeals();
+        return;
+      }
+      // Dragging a deal Hermes filed is an answer too: it learns where it should have gone.
+      const moved = deals.find((d) => d.id === dealId) as (Deal & { hermes_check?: string | null }) | undefined;
+      const pipeName = pipelines.find((p) => p.id === selectedPipelineId)?.name;
+      const kind = pipeName === "Leasing" ? "rent" : pipeName === "Sales" ? "sale" : null;
+      const stageName = stages.find((st) => st.id === newStageId)?.name;
+      if (moved?.hermes_check && kind && stageName) {
+        void fetch(`/api/hermes/deals/${dealId}/review`, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ verdict: "move", kind, stage: stageName }),
+        }).then(() => refreshDeals());
       }
     },
-    [supabase, refreshDeals, t],
+    [supabase, refreshDeals, t, deals, pipelines, selectedPipelineId, stages],
   );
 
   const handleAddDeal = useCallback(
@@ -425,6 +438,7 @@ export default function PipelinesPage() {
         </div>
       ) : (
         <>
+          <DealChecks deals={deals} stages={stages} onChange={() => void refreshDeals()} />
           <PipelineAnalytics stages={stages} deals={deals} />
           <PipelineBoard
             stages={stages}

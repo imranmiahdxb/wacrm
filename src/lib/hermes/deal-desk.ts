@@ -147,33 +147,59 @@ export async function ensurePipeline(db: SupabaseClient, accountId: string, owne
 }
 
 export async function fileDeal(db: SupabaseClient, accountId: string, contactId: string, conversationId: string, who: string, deal: DealSignal): Promise<void> {
+  // He said this chat isn't a deal: never file one again.
+  const { data: c } = await db.from('contacts').select('not_a_deal').eq('account_id', accountId).eq('id', contactId).maybeSingle();
+  if (c?.not_a_deal) return;
   const acct = await ownerOf(db, accountId);
   if (!acct) return;
   const pipe = await ensurePipeline(db, accountId, acct.owner, deal.kind);
   if (!pipe) return;
-  const { data: open } = await db.from('deals').select('id, stage_id, value')
-    .eq('account_id', accountId).eq('contact_id', contactId).eq('pipeline_id', pipe.id).eq('status', 'open')
-    .order('created_at', { ascending: false }).limit(1).maybeSingle();
+  // An open deal for this person in either pipeline (he may have moved it to the other one).
+  const { data: anyOpen } = await db.from('deals').select('id, stage_id, value, pipeline_id')
+    .eq('account_id', accountId).eq('contact_id', contactId).eq('status', 'open')
+    .order('created_at', { ascending: false }).limit(5);
+  const open = (anyOpen ?? []).find((d) => d.pipeline_id === pipe.id) ?? null;
+  // He put this person's deal in the other pipeline himself: that's his call, don't open a second one.
+  if (!open && (anyOpen ?? []).length) return;
   const current = open ? pipe.stages.indexOf(open.stage_id as string) : null;
   const next = nextStage(current, deal.stage);
   const title = `${deal.kind === 'rent' ? 'Rent' : 'Sale'}${deal.unit ? ` · ${deal.unit}` : ''} · ${who}`;
+  const stageName = (i: number) => PIPELINES[deal.kind].stages[i];
   if (open) {
     const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
     if (next) {
       patch.stage_id = pipe.stages[next.index];
       patch.status = next.status;
+      patch.hermes_check = 'pending';
     }
     if (deal.value_aed && !Number(open.value)) patch.value = deal.value_aed;
     if (deal.unit) patch.title = title;
     if (Object.keys(patch).length > 1) await db.from('deals').update(patch).eq('id', open.id);
+    if (next) await askToCheck(db, accountId, contactId, open.id as string, who, PIPELINES[deal.kind].name, stageName(next.index), true);
     return;
   }
   if (!next || next.status === 'lost') return; // nothing to open
-  await db.from('deals').insert({
+  const { data: made } = await db.from('deals').insert({
     account_id: accountId, user_id: acct.owner, pipeline_id: pipe.id, stage_id: pipe.stages[next.index],
     contact_id: contactId, conversation_id: conversationId, title, value: deal.value_aed ?? 0,
-    currency: acct.currency, status: next.status, notes: 'Opened by Hermes from the WhatsApp chat.',
-  });
+    currency: acct.currency, status: next.status, notes: 'Opened by Hermes from the WhatsApp chat.', hermes_check: 'pending',
+  }).select('id').single();
+  if (made) await askToCheck(db, accountId, contactId, made.id as string, who, PIPELINES[deal.kind].name, stageName(next.index), false);
+}
+
+/** One "Is this right?" card per deal in Needs you; a newer move updates it. Never on Google Calendar. */
+export async function askToCheck(
+  db: SupabaseClient, accountId: string, contactId: string, dealId: string, who: string, pipeline: string, stage: string, moved: boolean,
+): Promise<void> {
+  const card = {
+    title: `Check deal: ${who} → ${pipeline} · ${stage}`,
+    reason: moved ? `Hermes moved this deal to ${stage} from the chat. Is that right?` : `Hermes filed this from the chat as ${pipeline} · ${stage}. Is that right?`,
+    due_at: new Date().toISOString(),
+    priority: 2,
+  };
+  const { data: open } = await db.from('tasks').select('id').eq('account_id', accountId).eq('deal_id', dealId).eq('status', 'open').limit(1).maybeSingle();
+  if (open) await db.from('tasks').update(card).eq('id', open.id);
+  else await db.from('tasks').insert({ account_id: accountId, contact_id: contactId, deal_id: dealId, type: 'approval', source: 'assistant', ...card });
 }
 
 export async function fileListings(db: SupabaseClient, accountId: string, contactId: string, contactType: string | null, who: string, listings: ListingSignal[]): Promise<void> {

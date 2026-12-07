@@ -14,6 +14,7 @@ import { toast } from 'sonner';
 import { createClient } from '@/lib/supabase/client';
 import { Button } from '@/components/ui/button';
 import { AlarmClock, CalendarClock, CalendarPlus, Check, CheckCheck, HelpCircle, Loader2, ListTodo, MessageCircle, MessagesSquare, Phone, RotateCcw } from 'lucide-react';
+import { DealCheck } from '@/components/hermes/deal-check';
 import { buildCards, shortTitle, taskAttention, type Attention, type TodoCard, type TodoTask } from '@/lib/hermes/todo-cards';
 
 type Task = TodoTask;
@@ -43,7 +44,7 @@ export default function TodoPage() {
     const [{ data }, { data: s }] = await Promise.all([
       supabase
         .from('tasks')
-        .select('id, title, reason, draft_message, due_at, priority, type, source, contact_id, contact:contacts(id, name, phone, contact_type, temperature, ai_summary, lead_info, conversations(id))')
+        .select('id, title, reason, draft_message, due_at, priority, type, source, contact_id, deal_id, contact:contacts(id, name, phone, contact_type, temperature, ai_summary, lead_info, conversations(id))')
         .eq('status', 'open')
         .order('due_at', { ascending: true, nullsFirst: false })
         .limit(500),
@@ -180,6 +181,7 @@ export default function TodoPage() {
                     onSnooze={snooze}
                     onDoneAll={doneAll}
                     onSnoozeAll={snoozeAll}
+                    onChecked={() => void load()}
                   />
                 ))}
               </div>
@@ -210,7 +212,7 @@ const BADGE: Record<Attention, string> = {
 };
 
 function PersonCard({
-  card, now, tz, busy, fmt, onDone, onSnooze, onDoneAll, onSnoozeAll,
+  card, now, tz, busy, fmt, onDone, onSnooze, onDoneAll, onSnoozeAll, onChecked,
 }: {
   card: TodoCard;
   now: number;
@@ -221,6 +223,7 @@ function PersonCard({
   onSnooze: (t: Task, days: number) => Promise<unknown>;
   onDoneAll: (c: TodoCard) => Promise<unknown>;
   onSnoozeAll: (c: TodoCard, days: number) => Promise<unknown>;
+  onChecked: () => void;
 }) {
   const t = useTranslations('Todo');
   const tn = useTranslations('ClientNotes');
@@ -262,7 +265,7 @@ function PersonCard({
                       <p className="mt-1 whitespace-pre-line rounded bg-background p-2">{task.draft_message}</p>
                     </details>
                   )}
-                  <div className="mt-1 text-[11px] text-muted-foreground">{fmt(task.due_at)}</div>
+                  {task.deal_id ? <DealCheck dealId={task.deal_id} onDone={onChecked} /> : <div className="mt-1 text-[11px] text-muted-foreground">{fmt(task.due_at)}</div>}
                 </div>
                 {many && (
                   <div className="flex shrink-0 gap-1">

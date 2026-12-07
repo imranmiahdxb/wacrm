@@ -23,6 +23,8 @@ export interface TodoTask {
   type: string;
   source: string;
   contact_id: string | null;
+  /** Set on "Check deal" questions. */
+  deal_id?: string | null;
   contact: {
     id: string;
     name: string | null;
