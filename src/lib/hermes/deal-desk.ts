@@ -37,7 +37,12 @@ export interface DealSignal {
   unit: string | null;
   stage: DealStage;
   value_aed: number | null;
+  /** The reader's certainty about the stage (0-1). Under ASK_BELOW, Imran is asked to check. */
+  confidence: number;
 }
+
+/** Below this, a filed or moved deal gets a "Check deal" card; above it, Hermes just files it. */
+export const ASK_BELOW = 0.8;
 
 export interface ListingSignal {
   building: string;
@@ -91,7 +96,8 @@ export function parseDeal(raw: unknown): DealSignal | null {
   if (!kind || !stage) return null;
   const side = ['landlord', 'tenant', 'buyer', 'seller'].includes(d.side as string) ? (d.side as DealSignal['side']) : null;
   const value = typeof d.value_aed === 'number' && d.value_aed > 1000 ? Math.round(d.value_aed) : null;
-  return { kind, side, unit: typeof d.unit === 'string' && d.unit.trim() ? d.unit.trim().slice(0, 120) : null, stage, value_aed: value };
+  const confidence = typeof d.confidence === 'number' && d.confidence >= 0 && d.confidence <= 1 ? d.confidence : 0.5;
+  return { kind, side, unit: typeof d.unit === 'string' && d.unit.trim() ? d.unit.trim().slice(0, 120) : null, stage, value_aed: value, confidence };
 }
 
 export function parseListings(raw: unknown): ListingSignal[] {
@@ -170,21 +176,21 @@ export async function fileDeal(db: SupabaseClient, accountId: string, contactId:
     if (next) {
       patch.stage_id = pipe.stages[next.index];
       patch.status = next.status;
-      patch.hermes_check = 'pending';
+      if (deal.confidence < ASK_BELOW) patch.hermes_check = 'pending';
     }
     if (deal.value_aed && !Number(open.value)) patch.value = deal.value_aed;
     if (deal.unit) patch.title = title;
     if (Object.keys(patch).length > 1) await db.from('deals').update(patch).eq('id', open.id);
-    if (next) await askToCheck(db, accountId, contactId, open.id as string, who, PIPELINES[deal.kind].name, stageName(next.index), true);
+    if (next && deal.confidence < ASK_BELOW) await askToCheck(db, accountId, contactId, open.id as string, who, PIPELINES[deal.kind].name, stageName(next.index), true);
     return;
   }
   if (!next || next.status === 'lost') return; // nothing to open
   const { data: made } = await db.from('deals').insert({
     account_id: accountId, user_id: acct.owner, pipeline_id: pipe.id, stage_id: pipe.stages[next.index],
     contact_id: contactId, conversation_id: conversationId, title, value: deal.value_aed ?? 0,
-    currency: acct.currency, status: next.status, notes: 'Opened by Hermes from the WhatsApp chat.', hermes_check: 'pending',
+    currency: acct.currency, status: next.status, notes: 'Opened by Hermes from the WhatsApp chat.', hermes_check: deal.confidence < ASK_BELOW ? 'pending' : null,
   }).select('id').single();
-  if (made) await askToCheck(db, accountId, contactId, made.id as string, who, PIPELINES[deal.kind].name, stageName(next.index), false);
+  if (made && deal.confidence < ASK_BELOW) await askToCheck(db, accountId, contactId, made.id as string, who, PIPELINES[deal.kind].name, stageName(next.index), false);
 }
 
 /** One "Is this right?" card per deal in Needs you; a newer move updates it. Never on Google Calendar. */

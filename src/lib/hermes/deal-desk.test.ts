@@ -36,7 +36,7 @@ describe('nextStage', () => {
 describe('parseDeal and parseListings', () => {
   it('keeps a valid deal', () => {
     expect(parseDeal({ kind: 'rent', side: 'tenant', unit: 'Burj Crown 2304', stage: 'offer', value_aed: 125000 }))
-      .toEqual({ kind: 'rent', side: 'tenant', unit: 'Burj Crown 2304', stage: 'offer', value_aed: 125000 });
+      .toEqual({ kind: 'rent', side: 'tenant', unit: 'Burj Crown 2304', stage: 'offer', value_aed: 125000, confidence: 0.5 });
     expect(parseDeal({ kind: 'lease', stage: 'offer' })).toBeNull();
     expect(parseDeal(null)).toBeNull();
   });
@@ -49,5 +49,12 @@ describe('parseDeal and parseListings', () => {
     expect(l).toHaveLength(2);
     expect(l[0]).toMatchObject({ building: 'Burj Crown', unit_no: '2304', beds: 1, rent_aed: 120000, cheques: 4 });
     expect(l[1]).toMatchObject({ beds: 0, status: 'let', available_from: null });
+  });
+});
+
+describe('parseDeal confidence', () => {
+  it('keeps the reader certainty, and treats a missing one as unsure', () => {
+    expect(parseDeal({ kind: 'rent', stage: 'agreed', confidence: 0.95 })?.confidence).toBe(0.95);
+    expect(parseDeal({ kind: 'rent', stage: 'agreed', confidence: 3 })?.confidence).toBe(0.5);
   });
 });
