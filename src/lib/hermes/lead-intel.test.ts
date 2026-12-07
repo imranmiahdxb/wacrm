@@ -46,10 +46,30 @@ describe('planViewings', () => {
     expect(plan.create[1].due_at).toBe('2026-12-08T15:00:00.000Z');
   });
 
-  it('marks proposed viewings and those without a time', () => {
-    const plan = planViewings([{ ...v, status: 'proposed', time: null }], [], ctx);
-    expect(plan.create).toHaveLength(1);
-    expect(plan.create[0].title).toBe('Viewing: Burj Crown 2304 (to confirm) (time TBC)');
+  it('does not book a viewing that is only proposed or has no time, but books a follow-up to confirm it', () => {
+    for (const x of [{ ...v, status: 'proposed' as const }, { ...v, time: null }]) {
+      const plan = planViewings([x], [], ctx);
+      expect(plan.create.map((c) => c.title)).toEqual(['Confirm viewing time: Burj Crown 2304']);
+      expect(plan.create[0].after).toBe(true);
+      expect(plan.create[0].due_at).toBe('2026-12-06T11:00:00.000Z');
+    }
+  });
+
+  it('takes a booked viewing off once it is no longer agreed', () => {
+    const existing: ExistingViewingTask[] = [
+      { id: 'a', viewing_key: viewingKey(v), due_at: '2026-12-08T13:00:00.000Z', status: 'open', title: 'Viewing: Burj Crown 2304' },
+    ];
+    const plan = planViewings([{ ...v, status: 'proposed' }], existing, ctx);
+    expect(plan.cancel).toEqual(['a']);
+  });
+
+  it('closes the confirm follow-up once the time is agreed', () => {
+    const existing: ExistingViewingTask[] = [
+      { id: 'c', viewing_key: `${viewingKey(v)}|confirm`, due_at: '2026-12-06T11:00:00.000Z', status: 'open', title: 'Confirm viewing time: Burj Crown 2304' },
+    ];
+    const plan = planViewings([v], existing, ctx);
+    expect(plan.cancel).toEqual(['c']);
+    expect(plan.create.map((c) => c.title)).toEqual(['Viewing: Burj Crown 2304', 'How did the viewing go? Burj Crown 2304']);
   });
 
   it('moves the to-do when the time changes, and does nothing when unchanged', () => {

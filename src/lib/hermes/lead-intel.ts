@@ -114,7 +114,7 @@ Return ONLY JSON, no markdown:
  "listings":[{"building":"...","unit_no":"...","beds":number or null (0 = studio),"size_sqft":number or null,"rent_aed":yearly number or null,"price_aed":number or null,"furnished":true|false|null,"cheques":number or null,"available_from":"YYYY-MM-DD" or null,"status":"available"|"let"|"sold"}]}
 
 Viewings: "place" is the building and unit number (e.g. "Burj Crown 2304"); if the unit isn't named in the chat, use the building or the listing they enquired about. Never write "this unit" or "the place".
-List every viewing discussed, latest state only, one entry per viewing (if a viewing was moved, give only the new date). "confirmed" means both sides agreed a day; "proposed" means suggested but not agreed. Work out real dates from words like "tomorrow" or "Saturday" using the message's date. Times are Dubai time, 24h.
+List every viewing discussed, latest state only, one entry per viewing (if a viewing was moved, give only the new date). "confirmed" ONLY when the chat shows both sides agreed the same day AND time (one suggests "Saturday 5pm", the other says yes / ok / see you then; or they confirm "see you at 5 tomorrow"). Everything else is "proposed": asking to view, "maybe this weekend", a time offered with no reply, "let me check and come back", or a day with no time. When unsure, use "proposed". Work out real dates from words like "tomorrow" or "Saturday" using the message's date. Times are Dubai time, 24h.
 Hot: only when THEIR latest messages show they are ready to act now and are waiting on ${operatorName}: they want to view today or tomorrow or confirm a viewing time, make or ask about an offer, say they'll take it or are ready to sign, ask for the contract, Ejari, deposit, payment or cheque details, have a firm budget and a move-in within about two weeks and ask what's available, an owner is ready to list or hand over keys, or they say they're about to go with another agent. null for thanks/ok, browsing, friends or colleagues chatting, or anything ${operatorName} has already answered.
 Deal: only when this chat is a real piece of business ${operatorName} is working on (renting out or renting, buying or selling a property). Stage: "enquiry" = asked about it; "viewing" = viewing booked or done; "offer" = an offer or price being negotiated; "agreed" = terms agreed; "paperwork" = contract, Ejari, deposit, MOU/Form F, cheques being collected; "won" = moved in, keys handed over, or transfer done; "lost" = they went elsewhere, it's no longer available, or they're not interested. value_aed = the yearly rent or the price agreed or asked. null when the chat isn't a deal (e.g. friends, admin, a colleague chatting).
 Offer vs budget: "offer" ONLY when a specific figure is put forward for a specific unit to be accepted or negotiated ("tenant offers 250k for 1601", "can the owner do 240k?"). A budget or price range for a search is NOT an offer, it is "enquiry" (or "viewing" if viewings are booked): "my budget is 85k", "looking for something around 80-90k", "find me a 1BR up to 85k". If the other side accepted the offer ("owner accepted 260k", "deal at 260", "ok we go ahead"), the stage is "agreed", not "offer". value_aed for an enquiry is their budget.
@@ -192,25 +192,28 @@ export function planViewings(
 ): ViewingPlan {
   const plan: ViewingPlan = { create: [], update: [], cancel: [] };
   const live = new Map<string, Viewing>();
-  for (const v of viewings) if (v.status === 'proposed' || v.status === 'confirmed') live.set(viewingKey(v), v);
+  // Only a viewing both sides agreed, with a day AND a time, goes on the calendar.
+  for (const v of viewings) if (v.status === 'confirmed' && v.time) live.set(viewingKey(v), v);
+  // Mentioned but not (or no longer) agreed: any slot already booked for it comes off.
+  const unagreed = new Set(viewings.filter((v) => !(v.status === 'confirmed' && v.time) && v.status !== 'done').map(viewingKey));
   const cancelled = new Set(viewings.filter((v) => v.status === 'cancelled').map(viewingKey));
   const open = existing.filter((e) => e.status === 'open' && e.viewing_key);
 
   for (const [key, v] of live) {
     const due = localToUtcIso(v.date, v.time ?? '12:00', ctx.timezone);
     if (Date.parse(due) < ctx.now.getTime() - 2 * 3600_000) continue; // already happened
-    const title = `Viewing: ${v.place}${v.status === 'proposed' ? ' (to confirm)' : ''}${v.time ? '' : ' (time TBC)'}`;
+    const title = `Viewing: ${v.place}`;
     const mine = open.find((e) => e.viewing_key === key);
     if (mine) {
       if (mine.title !== title || Math.abs(Date.parse(mine.due_at) - Date.parse(due)) > 60_000) plan.update.push({ id: mine.id, title, due_at: due });
     } else if (!existing.some((e) => e.viewing_key === key)) {
       const soon = Date.parse(due) - ctx.now.getTime() < 2 * 86400_000;
-      plan.create.push({ key, title, due_at: due, priority: v.status === 'confirmed' && soon ? 1 : 2, reason: `With ${ctx.who}. ${ctx.details}`.trim(), after: false });
+      plan.create.push({ key, title, due_at: due, priority: soon ? 1 : 2, reason: `With ${ctx.who}. ${ctx.details}`.trim(), after: false });
     }
     const afterKey = `${key}|after`;
     const afterDue = new Date(Date.parse(due) + 2 * 3600_000).toISOString();
     const after = open.find((e) => e.viewing_key === afterKey);
-    if (v.status === 'confirmed' && v.time) {
+    {
       if (after) {
         if (Math.abs(Date.parse(after.due_at) - Date.parse(afterDue)) > 60_000) plan.update.push({ id: after.id, title: after.title, due_at: afterDue });
       } else if (!existing.some((e) => e.viewing_key === afterKey)) {
@@ -218,14 +221,32 @@ export function planViewings(
       }
     }
   }
+  // Talked about but not agreed: a follow-up to pin down the time (on the calendar), not a booking.
+  for (const v of viewings) {
+    const key = viewingKey(v);
+    if (!unagreed.has(key) || live.has(key) || cancelled.has(key) || v.status === 'cancelled') continue;
+    if (Date.parse(localToUtcIso(v.date, '23:59', ctx.timezone)) < ctx.now.getTime()) continue; // that day has passed
+    const confirmKey = `${key}|confirm`;
+    if (existing.some((e) => e.viewing_key === confirmKey)) continue;
+    plan.create.push({
+      key: confirmKey, title: `Confirm viewing time: ${v.place}`, due_at: new Date(ctx.now.getTime() + 3600_000).toISOString(), priority: 2,
+      reason: `${ctx.who} talked about viewing ${v.place}${v.time ? ` around ${v.date} ${v.time}` : ` on ${v.date}`}, but no time is agreed yet. ${ctx.details}`.trim(), after: true,
+    });
+  }
   // Cancelled in the chat, or moved to another day (same place, new date). A viewing that's
   // simply missing from this read is left alone: older messages may be outside the window.
   const placeOf = (key: string) => key.slice(key.indexOf('|') + 1);
   const livePlaces = new Set([...live.keys()].map(placeOf));
   for (const e of open) {
+    if (e.viewing_key!.endsWith('|confirm')) {
+      // Agreed now (it's booked) or called off: the "confirm the time" follow-up is done.
+      const base = e.viewing_key!.replace(/\|confirm$/, '');
+      if (live.has(base) || cancelled.has(base)) plan.cancel.push(e.id);
+      continue;
+    }
     const base = e.viewing_key!.replace(/\|after$/, '');
     const moved = !live.has(base) && livePlaces.has(placeOf(base));
-    if (cancelled.has(base) || moved) plan.cancel.push(e.id);
+    if (cancelled.has(base) || moved || (unagreed.has(base) && !live.has(base))) plan.cancel.push(e.id);
   }
   return plan;
 }
