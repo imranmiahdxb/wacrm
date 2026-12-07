@@ -7,9 +7,13 @@ const acct = '11111111-2222-3333-4444-555555555555';
 describe('mediaPathFor', () => {
   it('puts files under the account with the right extension', () => {
     expect(mediaPathFor(acct, '3EB0A1B2C3', 'application/pdf')).toBe(`${acct}/linked/3EB0A1B2C3.pdf`);
-    expect(mediaPathFor(acct, '../../x', 'image/jpeg')).toBe(`${acct}/linked/x.jpg`);
+    expect(mediaPathFor(acct, '../../x', 'application/msword')).toBe(`${acct}/linked/x.doc`);
   });
-  it('refuses types the bucket would reject', () => {
+  it('keeps documents only: no photos, videos, audio or zips', () => {
+    expect(mediaAllowed('application/pdf')).toBe(true);
+    expect(mediaAllowed('image/jpeg')).toBe(false);
+    expect(mediaAllowed('video/mp4')).toBe(false);
+    expect(mediaAllowed('audio/ogg')).toBe(false);
     expect(mediaAllowed('application/zip')).toBe(false);
     expect(mediaPathFor(acct, 'abc', 'application/zip')).toBeNull();
   });

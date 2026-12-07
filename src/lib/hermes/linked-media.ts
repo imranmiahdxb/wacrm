@@ -1,6 +1,7 @@
 // ============================================================
-// Photos, videos, PDFs and audio from WhatsApp chats, stored in the
-// chat-media bucket (public, 16 MB a file) so the CRM chat shows them.
+// PDFs and other documents from WhatsApp chats, stored in the chat-media
+// bucket (public, 16 MB a file) so the CRM chat shows them. Photos and
+// videos are not stored.
 // ============================================================
 
 export const MEDIA_MAX_BYTES = 16 * 1024 * 1024;
@@ -16,9 +17,12 @@ const EXT: Record<string, string> = {
   'audio/ogg': 'ogg', 'audio/mpeg': 'mp3', 'audio/aac': 'aac', 'audio/mp4': 'm4a', 'audio/amr': 'amr',
 };
 
-/** The bucket only takes these (see migration 039). */
+/**
+ * What we keep: documents only (PDFs, Word, Excel, PowerPoint, text). Photos and videos stay on
+ * his phone (his choice, to keep storage small); they show in the CRM as "[photo]" / "[video]".
+ */
 export function mediaAllowed(mime: string): boolean {
-  return mime in EXT;
+  return mime in EXT && !mime.startsWith('image/') && !mime.startsWith('video/') && !mime.startsWith('audio/');
 }
 
 /** Pure: where a chat's file goes: <account>/linked/<message id>.<ext>. Null for an unsafe id. */

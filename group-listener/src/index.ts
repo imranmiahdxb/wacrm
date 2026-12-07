@@ -76,7 +76,7 @@ const LOCAL_MANUAL_BRAKE = 80;
 const REPLY_CHECK_MS = 10_000;
 // Voice notes are downloaded (read-only) and sent to the CRM to be transcribed. TRANSCRIBE_VOICE=off turns it off.
 const TRANSCRIBE_VOICE = (env('TRANSCRIBE_VOICE', false) || 'on').toLowerCase() !== 'off';
-// Photos, videos and PDFs from chats are stored so the CRM shows them. SAVE_MEDIA=off turns it off.
+// PDFs and documents from chats are stored so the CRM shows them. SAVE_MEDIA=off turns it off.
 const SAVE_MEDIA = (env('SAVE_MEDIA', false) || 'on').toLowerCase() !== 'off';
 const logger = pino({ level: 'warn' });
 
@@ -281,11 +281,12 @@ async function processVoice(): Promise<void> {
   }
 }
 
-// Photos, videos, PDFs and documents: downloaded (read-only, like opening them on the phone),
-// uploaded straight to the CRM's storage, then sent with the message so the chat shows them.
-// Over 16 MB (long videos) or failing three times: the message still arrives, as "[video]" etc.
+// PDFs and other documents: downloaded (read-only, like opening them on the phone), uploaded
+// straight to the CRM's storage, then sent with the message so the chat shows them. Photos and
+// videos are not stored (they stay on the phone and show as "[photo]" / "[video]").
+// Over 16 MB or failing three times: the message still arrives, without the file.
 const MAX_MEDIA_BYTES = 16 * 1024 * 1024;
-const MEDIA_KINDS = new Set(['image', 'video', 'document', 'sticker']);
+const MEDIA_KINDS = new Set(['document']);
 const mediaQueue: { msg: WAMessage; out: ChatOut; tries: number }[] = [];
 let mediaBusy = false;
 
