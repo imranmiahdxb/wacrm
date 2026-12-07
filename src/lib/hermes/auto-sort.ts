@@ -13,6 +13,7 @@
 // ============================================================
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { loadLessons, lessonsSection } from './type-lessons';
 import { loadAiConfig } from '@/lib/ai/config';
 import { generateReply } from '@/lib/ai/generate';
 import { buildConversationContext } from '@/lib/ai/context';
@@ -41,7 +42,7 @@ export interface SortDecision {
   question: string | null;
 }
 
-export function buildSortPrompt(operatorName: string, today: string): string {
+export function buildSortPrompt(operatorName: string, today: string, lessons = ''): string {
   return `You sort ${operatorName}'s WhatsApp chats for his CRM. ${operatorName} is a Dubai real estate broker (leasing and sales, mostly Downtown Dubai).
 Today is ${today}. Read the conversation (messages from "assistant" are ${operatorName}; "user" is the other person) and decide who the other person is.
 
@@ -65,7 +66,7 @@ Reply with JSON only:
  "question": "if confidence is under 0.75, one short question for ${operatorName} that would settle it, else null"}
 
 Resolve relative dates ("March", "in 3 months") against today. Only give a callback when the messages give or clearly imply a timing.
-Rules: use only what the messages say. Never invent a unit, a name or a date. A greeting alone is "unknown" with low confidence.`;
+Rules: use only what the messages say. Never invent a unit, a name or a date. A greeting alone is "unknown" with low confidence.${lessons}`;
 }
 
 function num(x: unknown): number {
@@ -113,9 +114,10 @@ export function parseSortDecision(text: string): SortDecision {
 
 /** Should this contact be sorted now? Pure, for tests. */
 export function needsSorting(
-  c: { contact_type: string | null; auto_sorted_at: string | null; auto_sort_messages: number | null },
+  c: { contact_type: string | null; auto_sorted_at: string | null; auto_sort_messages: number | null; type_source?: string | null; type_recheck?: boolean | null },
   messagesNow: number,
 ): boolean {
+  if (c.contact_type && c.type_recheck && c.type_source === 'ai') return true; // learnt more from his labels: look again
   if (c.contact_type) return false; // tagged already (by him or by us)
   if (!c.auto_sorted_at) return true; // never looked
   return messagesNow - (c.auto_sort_messages ?? 0) >= RESORT_AFTER_MESSAGES; // wasn't sure: look again with more to go on
@@ -169,7 +171,7 @@ export async function autoSortContact(
   try {
     const { data: c } = await db
       .from('contacts')
-      .select('id, name, phone, contact_type, auto_sorted_at, auto_sort_messages, do_not_contact')
+      .select('id, name, phone, contact_type, auto_sorted_at, auto_sort_messages, do_not_contact, type_source, type_recheck')
       .eq('account_id', accountId)
       .eq('id', contactId)
       .maybeSingle();
@@ -183,7 +185,7 @@ export async function autoSortContact(
     const history = await buildConversationContext(db, conversationId, 20);
     if (!history.length) return 'skipped';
     const today = todayIn(opts.timezone);
-    const result = await generateReply({ config, systemPrompt: buildSortPrompt(opts.operatorName, today), messages: history });
+    const result = await generateReply({ config, systemPrompt: buildSortPrompt(opts.operatorName, today, lessonsSection(await loadLessons(db, accountId).catch(() => []), opts.operatorName)), messages: history });
     const d = parseSortDecision(result.text);
 
     const label = c.name || c.phone;
@@ -192,10 +194,22 @@ export async function autoSortContact(
       auto_sorted_at: now,
       auto_sort_messages: msgCount ?? 0,
       auto_sort_note: [d.intent, d.timeline].filter(Boolean).join(' · ') || null,
+      type_recheck: false,
     };
+    const recheck = Boolean(c.contact_type);
 
     if (d.type && d.confidence >= CONFIDENT) {
       patch.contact_type = CONTACT_TYPE[d.type];
+      patch.type_source = 'ai';
+      patch.auto_sort_confidence = d.confidence;
+      if (recheck) {
+        // A second look after learning from his labels: just correct the type if it changed.
+        await db.from('contacts').update(patch).eq('account_id', accountId).eq('id', contactId);
+        if (patch.contact_type !== c.contact_type) {
+          await logActivity(db, accountId, { actor: 'assistant', action: 'auto_sort', record_type: 'contact', record_id: contactId, payload: { contact: c.name || c.phone, type: d.type, was: c.contact_type, confidence: d.confidence, recheck: true } });
+        }
+        return 'tagged';
+      }
       if (!c.name && d.name) patch.name = d.name;
       if (d.temperature && d.type !== 'personal') patch.temperature = d.temperature;
       await db.from('contacts').update(patch).eq('account_id', accountId).eq('id', contactId);
@@ -214,6 +228,7 @@ export async function autoSortContact(
     }
 
     await db.from('contacts').update(patch).eq('account_id', accountId).eq('id', contactId);
+    if (recheck) return 'unsure'; // keep the type it had
     await logActivity(db, accountId, {
       actor: 'assistant', action: 'auto_sort', record_type: 'contact', record_id: contactId,
       payload: { contact: label, type: d.type, confidence: d.confidence, unsure: true },

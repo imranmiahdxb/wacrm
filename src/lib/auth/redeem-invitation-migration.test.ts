@@ -18,6 +18,8 @@ const tablesWithoutDomainData = new Set([
   "google_calendar_links",
   // Imran's answers about deals Hermes filed: only made from contacts and deals, which are checked.
   "deal_reviews",
+  // His labels with a chat excerpt, taught to the sorter: made from contacts, which are checked.
+  "type_lessons",
 ]);
 
 function accountScopedTables(): Set<string> {

@@ -86,6 +86,20 @@ export async function runTick(db: SupabaseClient, accountId: string, now = new D
     if (r !== 'skipped') sorted++;
   }
 
+  // Chats the AI typed itself, looked at again after he taught it with more labels.
+  const { data: recheck } = await db
+    .from('conversations')
+    .select('id, contact_id, contact:contacts!inner(type_recheck, type_source)')
+    .eq('account_id', accountId)
+    .eq('contact.type_recheck', true)
+    .eq('contact.type_source', 'ai')
+    .order('last_message_at', { ascending: false, nullsFirst: false })
+    .limit(5);
+  for (const row of recheck ?? []) {
+    const r = await autoSortContact(db, accountId, row.contact_id as string, row.id as string, { operatorName, timezone });
+    if (r !== 'skipped') sorted++;
+  }
+
   // Notes for tagged clients who don't have any yet.
   const { data: noNotes } = await db
     .from('conversations')
