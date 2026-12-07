@@ -3163,7 +3163,9 @@
     },
     "typeLabel": "Who is this?",
     "typeSaved": "Saved as {type}. Hermes won't change it.",
-    "typeFailed": "Couldn't save that"
+    "typeFailed": "Couldn't save that",
+    "ignore": "Ignore",
+    "ignored": "Ignored: no more jobs for them"
   },
   "Calendar": {
     "title": "Calendar",

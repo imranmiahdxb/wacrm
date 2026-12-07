@@ -3163,7 +3163,9 @@
     },
     "typeLabel": "¿Quién es?",
     "typeSaved": "Guardado como {type}. Hermes no lo cambiará.",
-    "typeFailed": "No se pudo guardar"
+    "typeFailed": "No se pudo guardar",
+    "ignore": "Ignorar",
+    "ignored": "Ignorado: no habrá más tareas"
   },
   "Calendar": {
     "title": "Calendario",

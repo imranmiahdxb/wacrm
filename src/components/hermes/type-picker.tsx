@@ -23,21 +23,21 @@ export function TypePicker({ contactId, current, onSaved }: { contactId: string;
     setBusy(false);
     if (!res?.ok) return toast.error(t('typeFailed'));
     setValue(type);
-    toast.success(t('typeSaved', { type: t(`type.${type}`) }));
+    toast.success(type === 'ignore' ? t('ignored') : t('typeSaved', { type: t(`type.${type}`) }));
     onSaved?.(type);
   }
 
   return (
     <div className="flex flex-wrap gap-1" role="group" aria-label={t('typeLabel')}>
-      {TYPES.map((type) => (
+      {[...TYPES, 'ignore' as const].map((type) => (
         <button
           key={type}
           type="button"
           disabled={busy}
           onClick={() => void pick(type)}
-          className={`rounded-full border px-2 py-0.5 text-[11px] transition-colors ${value === type ? 'border-primary bg-primary text-primary-foreground' : 'bg-background hover:bg-muted'}`}
+          className={`rounded-full border px-2.5 py-1 text-xs transition-colors ${value === type ? 'border-primary bg-primary text-primary-foreground' : type === 'ignore' ? 'border-red-500/40 text-red-600 hover:bg-red-500/10' : 'bg-background hover:bg-muted'}`}
         >
-          {t(`type.${type}`)}
+          {type === 'ignore' ? t('ignore') : t(`type.${type}`)}
         </button>
       ))}
     </div>

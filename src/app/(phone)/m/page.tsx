@@ -71,6 +71,7 @@ export default function PhonePage() {
   const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
   const [flying, setFlying] = useState<Swipe | null>(null);
   const [editing, setEditing] = useState<{ mode: "reschedule" | "confirm_viewing"; date: string; time: string } | null>(null);
+  const [retype, setRetype] = useState(false);
   const [msgs, setMsgs] = useState<{ cid: string; list: Msg[] } | null>(null);
   const start = useRef<{ x: number; y: number; id: number } | null>(null);
 
@@ -180,6 +181,7 @@ export default function PhonePage() {
     const keep = futureViewing;
     setFlying(dir);
     setEditing(null);
+    setRetype(false);
     await new Promise((r) => setTimeout(r, 180));
     setFlying(null);
     setDrag(null);
@@ -314,7 +316,11 @@ export default function PhonePage() {
                 </div>
                 <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
                   {att && <span className={`rounded-full px-2 py-0.5 font-medium ${RANK[att] <= 1 ? "bg-amber-500/15 text-amber-600" : "bg-muted text-muted-foreground"}`}>{attLabel[att]}</span>}
-                  {contact?.contact_type && <span className="rounded-full bg-primary/10 px-2 py-0.5 font-medium text-primary">{tc(`type.${contact.contact_type}`)}</span>}
+                  {contact?.contact_type && (
+                    <button type="button" data-noswipe onClick={() => setRetype((r) => !r)} className="rounded-full bg-primary/10 px-2 py-0.5 font-medium text-primary">
+                      {tc(`type.${contact.contact_type}`)} ▾
+                    </button>
+                  )}
                   {wants && <span className="text-muted-foreground">{wants}</span>}
                 </div>
               </div>
@@ -334,10 +340,10 @@ export default function PhonePage() {
 
                 {isCheck && top.deal_id && <div className="mt-3" data-noswipe><DealCheck dealId={top.deal_id} onDone={() => void load()} /></div>}
                 {isWho && top.contact_id && <div className="mt-3" data-noswipe><TypePicker contactId={top.contact_id} current={null} onSaved={() => void load()} /></div>}
-                {!isWho && top.contact_id && !contact?.contact_type && (
+                {!isWho && top.contact_id && (!contact?.contact_type || retype) && (
                   <div className="mt-3" data-noswipe>
                     <p className="mb-1 text-xs text-muted-foreground">{t("whoIs")}</p>
-                    <TypePicker contactId={top.contact_id} current={null} onSaved={() => void load()} />
+                    <TypePicker contactId={top.contact_id} current={contact?.contact_type ?? null} onSaved={() => { setRetype(false); void load(); }} />
                   </div>
                 )}
 
