@@ -17,6 +17,7 @@ import { localMinutes } from './human-timing';
 import { todayIn } from './tasks';
 import { syncCalendar } from '@/lib/google/calendar';
 import { analyzeLead } from './lead-intel';
+import { loadStyleProfile, needsStyleRefresh, refreshStyleProfile } from './style-profile';
 
 export const SORTS_PER_TICK = 6;
 export const SUMMARIES_PER_TICK = 4;
@@ -37,6 +38,13 @@ export async function runTick(db: SupabaseClient, accountId: string, now = new D
   const operatorName = (s?.operator_name as string | undefined) ?? 'Imran';
   const timezone = (s?.timezone as string | undefined) ?? 'Asia/Dubai';
   await db.from('assistant_settings').upsert({ account_id: accountId, last_tick_at: now.toISOString() }, { onConflict: 'account_id' });
+
+  // His writing style: learned from all his messages, refreshed weekly. It's one big read,
+  // so it gets a tick to itself.
+  if (needsStyleRefresh(await loadStyleProfile(db, accountId), now)) {
+    await refreshStyleProfile(db, accountId, operatorName, now).catch((e) => console.error('[tick] style refresh failed:', e));
+    return { sorted: 0, sweep: null };
+  }
 
   // Sort backlog: untagged contacts never looked at, most recently active first.
   let sorted = 0;

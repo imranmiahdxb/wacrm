@@ -21,6 +21,7 @@ import { generateReply } from '@/lib/ai/generate';
 import { buildConversationContext } from '@/lib/ai/context';
 import { loadContactBrief } from './brief';
 import { pickExamples } from './style';
+import { deAI, loadAllExamples, loadStyleProfile, styleSection, type StyleProfile } from './style-profile';
 import { validCallback } from './notes-extract';
 import { computeCallback, type CallbackIntent, type Temperature } from './callbacks';
 import { loadCallbackRules, localToUtcIso, logActivity, todayIn } from './tasks';
@@ -46,6 +47,8 @@ export interface CoverPromptInput {
   /** The AI note-taker's running summary of this client. */
   summary?: string | null;
   examples: Array<{ context: string | null; reply: string }>;
+  /** His learned style (guide + measured habits). */
+  style?: StyleProfile | null;
 }
 
 export function buildCoverPrompt(x: CoverPromptInput): string {
@@ -55,10 +58,9 @@ export function buildCoverPrompt(x: CoverPromptInput): string {
   return [
     `You are writing WhatsApp replies as ${x.operatorName}, a Dubai real-estate broker (leasing first, some sales), while he is busy. Write in the first person, as ${x.operatorName}. Today is ${x.today} (Asia/Dubai).`,
     '',
-    'HOW HE WRITES (copy this, and the examples below):',
-    '- Short messages, warm and polite ("hope you\'re well", "please", "thanks"), light emoji (🙏🏼 🙌 👍), never long paragraphs.',
-    '- One question at a time. Goes straight to facts: availability, furnished or not, price ("what\'s your 1 cheque price please?"), access for viewings, title deed and Emirates ID early.',
-    '- Leads with demand and proof, only when the facts below support it. Uses real market feedback, not flattery. Confident and specific.',
+    styleSection(x.operatorName, x.style ?? null),
+    '- In this chat, his own earlier messages (the assistant turns) show exactly how he talks to this person: match them.',
+    '- Goes straight to facts: availability, furnished or not, price, access for viewings, title deed and Emirates ID early. One question at a time.',
     '',
     'READ THE WHOLE CHAT FIRST:',
     '- The messages are the conversation so far, oldest first, and the client notes below summarise everything before that. Read all of it before writing.',
@@ -90,7 +92,7 @@ export function buildCoverPrompt(x: CoverPromptInput): string {
     x.brief ?? 'No record yet: treat them as a new enquiry and qualify gently.',
     x.coverNotes ? `\nCURRENT NOTES FROM ${x.operatorName.toUpperCase()}:\n${x.coverNotes}` : '',
     '',
-    `HOW ${x.operatorName.toUpperCase()} REPLIED IN PAST CHATS:`,
+    `HOW ${x.operatorName.toUpperCase()} REPLIED IN SIMILAR MOMENTS (real messages: copy the voice, not the facts):`,
     examples || '(no examples yet)',
     '',
     'Return ONLY JSON: {"reply": string | null, "handoff": boolean, "handoff_reason": string | null, "urgent": boolean, "temperature": "hot"|"warm"|"nurture"|"cold"|null, "callback": object | null, "timeline_note": string | null}',
@@ -233,19 +235,16 @@ export async function handleCoverMessage(
     return;
   }
 
-  const [brief, history, examplesRes, summaryRes] = await Promise.all([
+  const [brief, history, allExamples, summaryRes, style] = await Promise.all([
     loadContactBrief(db, accountId, contactId),
     buildConversationContext(db, conversationId, 60),
-    db.from('style_examples').select('context, reply, is_opener').eq('account_id', accountId).order('sent_at', { ascending: false, nullsFirst: false }).limit(4000),
+    loadAllExamples(db, accountId),
     db.from('contacts').select('ai_summary').eq('account_id', accountId).eq('id', contactId).maybeSingle(),
+    loadStyleProfile(db, accountId),
   ]);
   // Match his past replies against what they've said recently, not only the last line.
   const recentTheirs = history.filter((m) => m.role === 'user').slice(-5).map((m) => m.content).join('\n');
-  const examples = pickExamples(
-    (examplesRes.data ?? []) as Array<{ context: string | null; reply: string; is_opener: boolean }>,
-    recentTheirs || incomingText,
-    14,
-  );
+  const examples = pickExamples(allExamples, recentTheirs || incomingText, 30);
 
   const ask = () => generateReply({
     config,
@@ -256,12 +255,14 @@ export async function handleCoverMessage(
       coverNotes: s.cover_notes,
       summary: (summaryRes.data?.ai_summary as string | null | undefined) ?? null,
       examples,
+      style,
     }),
     messages: history.length ? history : [{ role: 'user', content: incomingText }],
   });
   let decision = parseCoverDecision((await ask()).text);
   // A garbled answer is the AI's problem, not Imran's: try once more, then let it go quietly.
   if (decision === UNREADABLE) decision = parseCoverDecision((await ask()).text);
+  if (decision !== UNREADABLE && decision.reply) decision = { ...decision, reply: deAI(decision.reply) };
   if (decision === UNREADABLE) {
     await logActivity(db, accountId, {
       actor: 'assistant', action: 'cover.unreadable', record_type: 'conversation', record_id: conversationId,
