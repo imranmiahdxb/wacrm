@@ -1,29 +1,32 @@
 "use client";
 
 // ============================================================
-// The phone app: one full-screen job card per person, most urgent
-// first. Swipe up → their WhatsApp chat (with Hermes's draft typed in)
-// to finish it. Swipe left / right → next / previous card. Every
-// action (done, snooze, move or cancel a viewing, confirm a time)
-// updates the CRM and Google Calendar at once, and changes made
+// The phone app, Tinder-style: one job per card, most urgent first.
+//   Swipe right → done        Swipe left → later (tomorrow)
+//   Swipe up    → their WhatsApp chat, with Hermes's draft typed in
+// Every swipe can be undone for a few seconds. Viewings, deal checks
+// and "who is this?" have their own buttons on the card. All changes
+// reach the CRM and Google Calendar at once, and changes made
 // anywhere else show up here live.
 // ============================================================
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { CalendarClock, Check, ChevronUp, Clock, Flame, MessageCircle, Phone, RefreshCw, X } from "lucide-react";
+import { CalendarClock, Check, ChevronUp, Clock, Flame, MessageCircle, Phone, RefreshCw, SkipForward, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { buildCards, shortTitle, type TodoCard, type TodoTask } from "@/lib/hermes/todo-cards";
+import { shortTitle, taskAttention, wantsOf, type Attention, type TodoTask } from "@/lib/hermes/todo-cards";
 import { DealCheck } from "@/components/hermes/deal-check";
 import { TypePicker } from "@/components/hermes/type-picker";
 
 type Task = TodoTask & { viewing_key?: string | null };
-interface Msg { id: string; sender_type: string; content_text: string | null; created_at: string }
+interface Msg { id: string; sender_type: string; content_text: string | null }
+type Swipe = "right" | "left" | "up";
 
-const SWIPE = 70;
+const RANK: Record<Attention, number> = { needs_you: 0, overdue: 1, today: 2, week: 3, later: 4 };
+const THRESHOLD = 90;
 
-function waLink(phone: string | null, text: string | null): string | null {
+function waLink(phone: string | null | undefined, text: string | null): string | null {
   const digits = (phone ?? "").replace(/\D/g, "");
   if (digits.length < 8) return null;
   return `https://wa.me/${digits}${text ? `?text=${encodeURIComponent(text)}` : ""}`;
@@ -31,22 +34,28 @@ function waLink(phone: string | null, text: string | null): string | null {
 
 function localParts(iso: string | null, tz: string): { date: string; time: string } {
   const d = iso ? new Date(iso) : new Date();
-  const date = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
-  const time = new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d);
-  return { date, time };
+  return {
+    date: new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(d),
+    time: new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d),
+  };
 }
 
 export default function PhonePage() {
   const t = useTranslations("Phone");
+  const tc = useTranslations("ClientNotes");
   const supabase = useMemo(() => createClient(), []);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [tz, setTz] = useState("Asia/Dubai");
   const [now, setNow] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [selected, setSelected] = useState<{ key: string | null; index: number }>({ key: null, index: 0 });
-  const [busy, setBusy] = useState<string | null>(null);
-  const [editing, setEditing] = useState<{ id: string; mode: "reschedule" | "confirm_viewing"; date: string; time: string } | null>(null);
-  const [msgs, setMsgs] = useState<Msg[]>([]);
+  const [showAll, setShowAll] = useState(false);
+  const [skipped, setSkipped] = useState<string[]>([]); // kept for now: to the back of the deck
+  const [gone, setGone] = useState<string[]>([]); // swiped away, waiting for the server
+  const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
+  const [flying, setFlying] = useState<Swipe | null>(null);
+  const [editing, setEditing] = useState<{ mode: "reschedule" | "confirm_viewing"; date: string; time: string } | null>(null);
+  const [msgs, setMsgs] = useState<{ cid: string; list: Msg[] } | null>(null);
+  const start = useRef<{ x: number; y: number; id: number } | null>(null);
 
   const load = useCallback(async () => {
     const [{ data }, { data: s }] = await Promise.all([
@@ -59,18 +68,19 @@ export default function PhonePage() {
       supabase.from("assistant_settings").select("timezone").maybeSingle(),
     ]);
     setTasks((data ?? []) as unknown as Task[]);
+    setGone([]);
     if (s?.timezone) setTz(s.timezone as string);
     setNow(Date.now());
     setLoading(false);
   }, [supabase]);
 
-  // First load, live updates from anywhere (Hermes, the desktop CRM), and a refresh when the app comes back.
+  // First load, live changes from anywhere, and a refresh when the app comes back to the front.
   useEffect(() => {
     const first = setTimeout(() => void load(), 0);
     let timer: ReturnType<typeof setTimeout> | null = null;
     const soon = () => {
       if (timer) clearTimeout(timer);
-      timer = setTimeout(() => void load(), 600);
+      timer = setTimeout(() => void load(), 800);
     };
     const channel = supabase.channel("phone-tasks").on("postgres_changes", { event: "*", schema: "public", table: "tasks" }, soon).subscribe();
     const onShow = () => document.visibilityState === "visible" && soon();
@@ -83,231 +93,284 @@ export default function PhonePage() {
     };
   }, [supabase, load]);
 
-  const cards = useMemo(() => buildCards(tasks, now, tz), [tasks, now, tz]);
-  // Stay on the same person when the list changes underneath.
-  const at = useMemo(() => {
-    if (!cards.length) return 0;
-    const keep = selected.key ? cards.findIndex((c) => c.key === selected.key) : -1;
-    return keep >= 0 ? keep : Math.min(selected.index, cards.length - 1);
-  }, [cards, selected]);
-  const card: TodoCard | null = cards[at] ?? null;
+  // The deck: needs-you, overdue and today first (everything if he asks), kept-for-now ones at the back.
+  const deck = useMemo(() => {
+    const ranked = tasks
+      .filter((x) => !gone.includes(x.id))
+      .map((x) => ({ task: x, att: taskAttention(x, now, tz) }))
+      .filter((x) => showAll || RANK[x.att] <= RANK.today)
+      .sort((a, b) => RANK[a.att] - RANK[b.att] || Date.parse(a.task.due_at ?? "9999-01-01") - Date.parse(b.task.due_at ?? "9999-01-01"));
+    return [...ranked.filter((x) => !skipped.includes(x.task.id)), ...ranked.filter((x) => skipped.includes(x.task.id))];
+  }, [tasks, gone, skipped, now, tz, showAll]);
+  const laterCount = useMemo(() => tasks.filter((x) => !gone.includes(x.id) && RANK[taskAttention(x, now, tz)] > RANK.today).length, [tasks, gone, now, tz]);
 
-  const conversationId = card?.conversationId ?? null;
+  const top = deck[0]?.task ?? null;
+  const under = deck[1]?.task ?? null;
+  const contact = top?.contact ?? null;
+  const convId = contact?.conversations?.[0]?.id ?? null;
+  const isViewing = top?.type === "viewing";
+  const futureViewing = Boolean(isViewing && top?.due_at && Date.parse(top.due_at) > now);
+  const isConfirm = (top?.viewing_key ?? "").endsWith("|confirm");
+  const isWho = top?.type === "approval" && top.title.startsWith("Who is");
+  const draft = top?.draft_message ?? null;
+  const wa = waLink(contact?.phone, draft);
+
   useEffect(() => {
-    if (!conversationId) return;
+    if (!convId) return;
     let live = true;
-    void supabase
-      .from("messages")
-      .select("id, sender_type, content_text, created_at")
-      .eq("conversation_id", conversationId)
-      .order("created_at", { ascending: false })
-      .limit(4)
-      .then(({ data }) => live && setMsgs(((data ?? []) as Msg[]).reverse()));
+    void supabase.from("messages").select("id, sender_type, content_text").eq("conversation_id", convId)
+      .order("created_at", { ascending: false }).limit(3)
+      .then(({ data }) => {
+        if (live) setMsgs({ cid: convId, list: ((data ?? []) as Msg[]).reverse() });
+      });
     return () => {
       live = false;
     };
-  }, [supabase, conversationId]);
+  }, [supabase, convId]);
 
-  const go = (step: number) => {
-    if (!cards.length) return;
-    const next = (at + step + cards.length) % cards.length;
-    setSelected({ key: cards[next].key, index: next });
-    setEditing(null);
-  };
-
-  const draft = card?.tasks.find((x) => x.draft_message)?.draft_message ?? null;
-  const wa = card ? waLink(card.phone, draft) : null;
-
-  // Swipe: up → WhatsApp, left/right → next/previous.
-  const start = useRef<{ x: number; y: number } | null>(null);
-  function onTouchStart(e: React.TouchEvent) {
-    const el = e.target as HTMLElement;
-    if (el.closest("input, select, button, a, [data-noswipe]")) return;
-    start.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
-  }
-  function onTouchEnd(e: React.TouchEvent) {
-    const s = start.current;
-    start.current = null;
-    if (!s) return;
-    const dx = e.changedTouches[0].clientX - s.x;
-    const dy = e.changedTouches[0].clientY - s.y;
-    if (dy < -SWIPE && Math.abs(dx) < 60) {
-      if (wa) window.location.href = wa;
-      else toast.error(t("noNumber"));
-    } else if (Math.abs(dx) > SWIPE && Math.abs(dy) < 60) {
-      go(dx < 0 ? 1 : -1);
-    }
-  }
-
-  async function act(task: Task, body: Record<string, unknown>, okMsg: string) {
-    setBusy(task.id);
-    const res = await fetch(`/api/hermes/tasks/${task.id}/action`, {
+  async function post(id: string, body: Record<string, unknown>): Promise<boolean> {
+    const res = await fetch(`/api/hermes/tasks/${id}/action`, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
     }).catch(() => null);
-    setBusy(null);
-    if (!res?.ok) return toast.error(t("failed"));
-    toast.success(okMsg);
+    return Boolean(res?.ok);
+  }
+
+  // What each swipe means for this card.
+  function meaning(dir: Swipe): string {
+    if (dir === "up") return "WhatsApp";
+    if (futureViewing) return t("keep");
+    if (top?.deal_id) return dir === "right" ? t("dealRight") : t("later");
+    return dir === "right" ? t("done") : t("later");
+  }
+
+  async function swipe(dir: Swipe) {
+    if (!top) return;
+    if (dir === "up") {
+      setDrag(null);
+      if (wa) window.location.href = wa;
+      else toast.error(t("noNumber"));
+      return;
+    }
+    const task = top;
+    const keep = futureViewing;
+    setFlying(dir);
+    setEditing(null);
+    await new Promise((r) => setTimeout(r, 180));
+    setFlying(null);
+    setDrag(null);
+
+    // A viewing still to come isn't "done": swiping just moves it to the back of the deck.
+    if (keep) {
+      setSkipped((s) => [...s.filter((x) => x !== task.id), task.id]);
+      return;
+    }
+    setGone((g) => [...g, task.id]);
+    if (task.deal_id && dir === "right") {
+      const res = await fetch(`/api/hermes/deals/${task.deal_id}/review`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ verdict: "right" }) }).catch(() => null);
+      if (!res?.ok) {
+        setGone((g) => g.filter((x) => x !== task.id));
+        toast.error(t("failed"));
+      }
+      return;
+    }
+    const ok = await post(task.id, dir === "right" ? { action: "done" } : { action: "snooze", hours: 24 });
+    if (!ok) {
+      setGone((g) => g.filter((x) => x !== task.id));
+      toast.error(t("failed"));
+      return;
+    }
+    toast(dir === "right" ? t("doneMsg") : t("snoozed"), {
+      action: { label: t("undo"), onClick: () => void post(task.id, { action: "reopen", due_at: task.due_at }).then(() => load()) },
+    });
+  }
+
+  // Dragging the top card.
+  function onPointerDown(e: React.PointerEvent) {
+    if ((e.target as HTMLElement).closest("input, select, button, a, [data-noswipe]")) return;
+    start.current = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  }
+  function onPointerMove(e: React.PointerEvent) {
+    if (!start.current || start.current.id !== e.pointerId) return;
+    setDrag({ x: e.clientX - start.current.x, y: e.clientY - start.current.y });
+  }
+  function onPointerUp(e: React.PointerEvent) {
+    if (!start.current || start.current.id !== e.pointerId) return;
+    start.current = null;
+    const d = drag;
+    if (!d) return;
+    if (d.y < -THRESHOLD && Math.abs(d.x) < THRESHOLD) void swipe("up");
+    else if (d.x > THRESHOLD) void swipe("right");
+    else if (d.x < -THRESHOLD) void swipe("left");
+    else setDrag(null);
+  }
+
+  async function saveTime(task: Task) {
+    if (!editing) return;
+    const ok = await post(task.id, { action: editing.mode, date: editing.date, time: editing.time });
+    if (!ok) {
+      toast.error(t("failed"));
+      return;
+    }
+    toast.success(editing.mode === "reschedule" ? t("moved") : t("booked"));
     setEditing(null);
     void load();
+  }
+
+  async function cancelViewing(task: Task) {
+    setGone((g) => [...g, task.id]);
+    if (!(await post(task.id, { action: "cancel_viewing" }))) {
+      setGone((g) => g.filter((x) => x !== task.id));
+      toast.error(t("failed"));
+      return;
+    }
+    toast(t("cancelled"));
   }
 
   if (loading) {
     return <div className="flex h-full items-center justify-center"><div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" /></div>;
   }
 
-  if (!card) {
-    return (
-      <div className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center">
-        <Check className="h-12 w-12 text-primary" />
-        <p className="text-lg font-semibold">{t("allClear")}</p>
-        <p className="text-sm text-muted-foreground">{t("allClearDesc")}</p>
-      </div>
-    );
-  }
-
   const fmt = (iso: string | null) =>
     iso ? new Intl.DateTimeFormat("en-GB", { timeZone: tz, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(iso)) : "";
-  const attentionLabel: Record<string, string> = { needs_you: t("needsYou"), overdue: t("overdue"), today: t("today"), week: t("thisWeek"), later: t("later") };
+
+  const dx = flying === "right" ? 600 : flying === "left" ? -600 : drag?.x ?? 0;
+  const dy = flying ? 0 : Math.min(drag?.y ?? 0, 0);
+  const hint: Swipe | null = drag ? (drag.y < -40 && Math.abs(drag.x) < 60 ? "up" : drag.x > 40 ? "right" : drag.x < -40 ? "left" : null) : flying;
+  const name = contact?.name || contact?.phone || t("someone");
+  const wants = wantsOf(contact?.lead_info ?? null);
+  const att = top ? taskAttention(top, now, tz) : null;
+  const attLabel: Record<Attention, string> = { needs_you: t("needsYou"), overdue: t("overdue"), today: t("today"), week: t("thisWeek"), later: t("later") };
 
   return (
-    <div className="flex h-full flex-col" style={{ paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}>
-      {/* Top bar */}
-      <div className="flex items-center gap-2 px-4 py-2 text-xs text-muted-foreground">
-        <span className="font-semibold text-foreground">Hermes</span>
-        <span>{t("position", { at: at + 1, total: cards.length })}</span>
-        <button type="button" aria-label={t("refresh")} className="ml-auto rounded-full p-1.5 hover:bg-muted" onClick={() => void load()}>
-          <RefreshCw className="h-4 w-4" />
+    <div className="flex h-full select-none flex-col" style={{ paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}>
+      <div className="flex items-center gap-2 px-4 py-3">
+        <span className="text-base font-semibold">Hermes</span>
+        <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">{t("left", { count: deck.length })}</span>
+        <button type="button" aria-label={t("refresh")} className="ml-auto rounded-full p-2 active:bg-muted" onClick={() => void load()}>
+          <RefreshCw className="h-5 w-5" />
         </button>
       </div>
-      <div className="mx-4 mb-2 flex gap-1">
-        {cards.slice(0, 30).map((c, i) => (
-          <span key={c.key} className={`h-1 flex-1 rounded-full ${i === at ? "bg-primary" : c.attention === "needs_you" || c.attention === "overdue" ? "bg-amber-500/50" : "bg-muted"}`} />
-        ))}
-      </div>
 
-      {/* The job card */}
-      <div className="relative mx-3 flex min-h-0 flex-1 flex-col rounded-2xl border bg-card shadow-sm" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
-        <div className="border-b p-4">
-          <div className="flex items-center gap-2">
-            {card.tasks.some((x) => x.title.includes("🔥")) && <Flame className="h-5 w-5 text-orange-500" />}
-            <h1 className="truncate text-xl font-semibold">{card.name}</h1>
-            <span className={`ml-auto shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${card.attention === "needs_you" || card.attention === "overdue" ? "bg-amber-500/15 text-amber-600" : "bg-muted text-muted-foreground"}`}>
-              {attentionLabel[card.attention]}
-            </span>
+      <div className="relative mx-4 flex-1">
+        {!top ? (
+          <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
+            <Check className="h-14 w-14 text-primary" />
+            <p className="text-xl font-semibold">{t("allClear")}</p>
+            <p className="text-sm text-muted-foreground">{t("allClearDesc")}</p>
+            {!showAll && laterCount > 0 && (
+              <button type="button" className="mt-2 rounded-full border px-4 py-2 text-sm" onClick={() => setShowAll(true)}>{t("showUpcoming", { count: laterCount })}</button>
+            )}
           </div>
-          {card.wants && <p className="mt-1 text-sm text-muted-foreground">{card.wants}</p>}
-          {card.nextStep && <p className="mt-1 text-sm"><span className="font-medium">{t("next")}</span> {card.nextStep}</p>}
-          {card.contactId && !card.contactType && (
-            <div className="mt-2" data-noswipe><TypePicker contactId={card.contactId} current={null} onSaved={() => void load()} /></div>
-          )}
-        </div>
+        ) : (
+          <>
+            {under && <div className="absolute inset-0 translate-y-2 scale-[0.96] rounded-3xl border bg-card opacity-70" />}
+            <div
+              className="absolute inset-0 flex touch-none flex-col overflow-hidden rounded-3xl border bg-card shadow-lg"
+              style={{ transform: `translate(${dx}px, ${dy}px) rotate(${dx / 18}deg)`, transition: drag && !flying ? "none" : "transform 180ms ease-out" }}
+              onPointerDown={onPointerDown}
+              onPointerMove={onPointerMove}
+              onPointerUp={onPointerUp}
+              onPointerCancel={() => { start.current = null; setDrag(null); }}
+            >
+              {hint === "right" && <div className="pointer-events-none absolute left-5 top-5 z-10 -rotate-12 rounded-lg border-4 border-green-500 bg-card/80 px-3 py-1 text-xl font-bold uppercase text-green-500">{meaning("right")}</div>}
+              {hint === "left" && <div className="pointer-events-none absolute right-5 top-5 z-10 rotate-12 rounded-lg border-4 border-amber-500 bg-card/80 px-3 py-1 text-xl font-bold uppercase text-amber-500">{meaning("left")}</div>}
+              {hint === "up" && <div className="pointer-events-none absolute inset-x-0 bottom-24 z-10 mx-auto w-fit rounded-lg border-4 border-emerald-600 bg-card/80 px-3 py-1 text-xl font-bold text-emerald-600">WhatsApp</div>}
 
-        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4" data-noswipe>
-          {(card.tasks as Task[]).map((task) => {
-            const isViewing = task.type === "viewing";
-            const isConfirm = (task.viewing_key ?? "").endsWith("|confirm");
-            const edit = editing?.id === task.id ? editing : null;
-            return (
-              <div key={task.id} className="rounded-xl border p-3">
-                <div className="flex items-start gap-2">
-                  {isViewing ? <CalendarClock className="mt-0.5 h-4 w-4 shrink-0 text-primary" /> : <Clock className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />}
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium">{shortTitle(task.title, card.name, card.phone)}</p>
-                    {task.due_at && <p className="text-xs text-muted-foreground">{fmt(task.due_at)}</p>}
-                    {task.reason && <p className="mt-1 text-xs text-muted-foreground">{task.reason}</p>}
+              <div className="p-5 pb-3">
+                <div className="flex items-center gap-2">
+                  {top.title.includes("🔥") && <Flame className="h-6 w-6 shrink-0 text-orange-500" />}
+                  <h1 className="truncate text-2xl font-bold">{name}</h1>
+                </div>
+                <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
+                  {att && <span className={`rounded-full px-2 py-0.5 font-medium ${RANK[att] <= 1 ? "bg-amber-500/15 text-amber-600" : "bg-muted text-muted-foreground"}`}>{attLabel[att]}</span>}
+                  {contact?.contact_type && <span className="rounded-full bg-primary/10 px-2 py-0.5 font-medium text-primary">{tc(`type.${contact.contact_type}`)}</span>}
+                  {wants && <span className="text-muted-foreground">{wants}</span>}
+                </div>
+              </div>
+
+              <div className="min-h-0 flex-1 overflow-y-auto px-5">
+                <div className="rounded-2xl bg-muted/50 p-4">
+                  <div className="flex items-start gap-2">
+                    {isViewing ? <CalendarClock className="mt-0.5 h-5 w-5 shrink-0 text-primary" /> : <Clock className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" />}
+                    <div className="min-w-0">
+                      <p className="text-lg font-semibold leading-snug">{shortTitle(top.title, contact?.name ?? null, contact?.phone ?? null)}</p>
+                      {top.due_at && <p className="text-sm text-muted-foreground">{fmt(top.due_at)}</p>}
+                    </div>
                   </div>
+                  {top.reason && <p className="mt-2 text-sm leading-relaxed">{top.reason}</p>}
+                  {draft && <p className="mt-3 rounded-xl bg-background p-3 text-sm italic">&ldquo;{draft}&rdquo;</p>}
                 </div>
 
-                {task.deal_id && <DealCheck dealId={task.deal_id} onDone={() => void load()} />}
-                {task.type === "approval" && task.title.startsWith("Who is") && task.contact_id && (
-                  <div className="mt-2"><TypePicker contactId={task.contact_id} current={null} onSaved={() => void load()} /></div>
-                )}
-
-                {edit && (
-                  <div className="mt-3 flex flex-wrap items-center gap-2">
-                    <input type="date" className="h-10 rounded-lg border bg-background px-2 text-sm" value={edit.date} onChange={(e) => setEditing({ ...edit, date: e.target.value })} />
-                    <input type="time" className="h-10 rounded-lg border bg-background px-2 text-sm" value={edit.time} onChange={(e) => setEditing({ ...edit, time: e.target.value })} />
-                    <button type="button" disabled={busy === task.id} className="h-10 rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground"
-                      onClick={() => void act(task, { action: edit.mode, date: edit.date, time: edit.time }, edit.mode === "reschedule" ? t("moved") : t("booked"))}>
-                      {t("save")}
-                    </button>
-                    <button type="button" className="h-10 px-2 text-sm text-muted-foreground" onClick={() => setEditing(null)}>{t("close")}</button>
+                {top.deal_id && <div className="mt-3" data-noswipe><DealCheck dealId={top.deal_id} onDone={() => void load()} /></div>}
+                {isWho && top.contact_id && <div className="mt-3" data-noswipe><TypePicker contactId={top.contact_id} current={null} onSaved={() => void load()} /></div>}
+                {!isWho && top.contact_id && !contact?.contact_type && (
+                  <div className="mt-3" data-noswipe>
+                    <p className="mb-1 text-xs text-muted-foreground">{t("whoIs")}</p>
+                    <TypePicker contactId={top.contact_id} current={null} onSaved={() => void load()} />
                   </div>
                 )}
 
-                {!edit && !task.deal_id && (
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    <button type="button" disabled={busy === task.id} className="flex h-9 items-center gap-1 rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground" onClick={() => void act(task, { action: "done" }, t("doneMsg"))}>
-                      <Check className="h-4 w-4" /> {t("done")}
+                {(isViewing || isConfirm) && !editing && (
+                  <div className="mt-3 flex gap-2" data-noswipe>
+                    <button type="button" className="h-11 flex-1 rounded-xl border text-sm font-medium" onClick={() => setEditing({ mode: isConfirm ? "confirm_viewing" : "reschedule", ...localParts(top.due_at, tz) })}>
+                      {isConfirm ? t("confirmTime") : t("changeTime")}
                     </button>
-                    {isConfirm && (
-                      <button type="button" className="h-9 rounded-lg border px-3 text-sm" onClick={() => setEditing({ id: task.id, mode: "confirm_viewing", ...localParts(task.due_at, tz) })}>
-                        {t("confirmTime")}
-                      </button>
-                    )}
-                    {isViewing && (
-                      <>
-                        <button type="button" className="h-9 rounded-lg border px-3 text-sm" onClick={() => setEditing({ id: task.id, mode: "reschedule", ...localParts(task.due_at, tz) })}>{t("changeTime")}</button>
-                        <button type="button" disabled={busy === task.id} className="flex h-9 items-center gap-1 rounded-lg border px-3 text-sm text-red-600" onClick={() => void act(task, { action: "cancel_viewing" }, t("cancelled"))}>
-                          <X className="h-4 w-4" /> {t("cancelViewing")}
-                        </button>
-                      </>
-                    )}
-                    {!isViewing && (
-                      <select aria-label={t("snooze")} defaultValue="" disabled={busy === task.id} className="h-9 rounded-lg border bg-background px-2 text-sm"
-                        onChange={(e) => e.target.value && void act(task, { action: "snooze", hours: Number(e.target.value) }, t("snoozed"))}>
-                        <option value="" disabled>{t("snooze")}</option>
-                        <option value="2">{t("in2h")}</option>
-                        <option value="24">{t("tomorrow")}</option>
-                        <option value="168">{t("nextWeek")}</option>
-                      </select>
-                    )}
-                    {!isViewing && !isConfirm && (
-                      <button type="button" className="h-9 rounded-lg border px-3 text-sm" onClick={() => setEditing({ id: task.id, mode: "reschedule", ...localParts(task.due_at, tz) })}>{t("changeTime")}</button>
-                    )}
+                    {isViewing && <button type="button" className="h-11 flex-1 rounded-xl border text-sm font-medium text-red-600" onClick={() => void cancelViewing(top)}>{t("cancelViewing")}</button>}
+                  </div>
+                )}
+                {!isViewing && !isConfirm && !top.deal_id && !editing && (
+                  <button type="button" data-noswipe className="mt-3 h-11 w-full rounded-xl border text-sm font-medium" onClick={() => setEditing({ mode: "reschedule", ...localParts(top.due_at, tz) })}>{t("changeTime")}</button>
+                )}
+                {editing && (
+                  <div className="mt-3 space-y-2" data-noswipe>
+                    <div className="flex gap-2">
+                      <input type="date" className="h-11 flex-1 rounded-xl border bg-background px-3 text-base" value={editing.date} onChange={(e) => setEditing({ ...editing, date: e.target.value })} />
+                      <input type="time" className="h-11 w-32 rounded-xl border bg-background px-3 text-base" value={editing.time} onChange={(e) => setEditing({ ...editing, time: e.target.value })} />
+                    </div>
+                    <div className="flex gap-2">
+                      <button type="button" className="h-11 flex-1 rounded-xl bg-primary text-sm font-semibold text-primary-foreground" onClick={() => void saveTime(top)}>{t("save")}</button>
+                      <button type="button" className="h-11 flex-1 rounded-xl border text-sm" onClick={() => setEditing(null)}>{t("close")}</button>
+                    </div>
+                  </div>
+                )}
+
+                {msgs && msgs.cid === convId && msgs.list.length > 0 && (
+                  <div className="mt-3 space-y-1.5 pb-3 text-sm">
+                    {msgs.list.map((m) => (
+                      <p key={m.id} className={m.sender_type === "customer" ? "" : "text-muted-foreground"}>
+                        <span className="font-medium">{m.sender_type === "customer" ? name.split(" ")[0] : t("you")}:</span> {m.content_text ?? "…"}
+                      </p>
+                    ))}
                   </div>
                 )}
               </div>
-            );
-          })}
 
-          {(card.tasks[0]?.contact?.ai_summary || msgs.length > 0) && (
-            <div className="rounded-xl bg-muted/40 p-3 text-xs">
-              {card.tasks[0]?.contact?.ai_summary && <p className="whitespace-pre-line leading-relaxed">{card.tasks[0].contact.ai_summary}</p>}
-              {msgs.length > 0 && conversationId === card.conversationId && (
-                <div className="mt-2 space-y-1 border-t pt-2">
-                  {msgs.map((m) => (
-                    <p key={m.id} className={m.sender_type === "customer" ? "" : "text-muted-foreground"}>
-                      <span className="font-medium">{m.sender_type === "customer" ? card.name.split(" ")[0] : t("you")}:</span> {m.content_text ?? "…"}
-                    </p>
-                  ))}
-                </div>
-              )}
+              <div className="flex flex-col items-center border-t py-2 text-xs text-muted-foreground">
+                <ChevronUp className="h-4 w-4 animate-bounce" />
+                {t("swipeHint")}
+              </div>
             </div>
-          )}
-        </div>
-
-        {/* Swipe-up handle */}
-        <a href={wa ?? undefined} onClick={(e) => { if (!wa) { e.preventDefault(); toast.error(t("noNumber")); } }}
-          className="flex flex-col items-center gap-0.5 border-t py-2 text-xs text-muted-foreground">
-          <ChevronUp className="h-4 w-4 animate-bounce" />
-          {draft ? t("swipeDraft") : t("swipe")}
-        </a>
+          </>
+        )}
       </div>
 
-      {/* Bottom actions */}
-      <div className="grid grid-cols-3 gap-2 p-3">
-        <button type="button" className="h-12 rounded-xl border text-sm" onClick={() => go(-1)}>{t("prev")}</button>
-        <div className="flex gap-2">
-          {card.phone && (
-            <a href={`tel:${card.phone.replace(/[^\d+]/g, "")}`} aria-label={t("call")} className="flex h-12 flex-1 items-center justify-center rounded-xl border"><Phone className="h-5 w-5" /></a>
+      {top && (
+        <div className="flex items-center justify-center gap-5 px-4 py-4">
+          <button type="button" aria-label={meaning("left")} className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-amber-500 text-amber-500 active:scale-95" onClick={() => void swipe("left")}>
+            {futureViewing ? <SkipForward className="h-7 w-7" /> : <X className="h-8 w-8" />}
+          </button>
+          {contact?.phone && (
+            <a href={`tel:${contact.phone.replace(/[^\d+]/g, "")}`} aria-label={t("call")} className="flex h-12 w-12 items-center justify-center rounded-full border active:scale-95"><Phone className="h-5 w-5" /></a>
           )}
-          {wa && (
-            <a href={wa} aria-label="WhatsApp" className="flex h-12 flex-1 items-center justify-center rounded-xl bg-green-600 text-white"><MessageCircle className="h-5 w-5" /></a>
-          )}
+          <button type="button" aria-label="WhatsApp" className="flex h-16 w-16 items-center justify-center rounded-full bg-green-600 text-white active:scale-95" onClick={() => void swipe("up")}>
+            <MessageCircle className="h-8 w-8" />
+          </button>
+          <button type="button" aria-label={meaning("right")} className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-green-500 text-green-500 active:scale-95" onClick={() => void swipe("right")}>
+            {futureViewing ? <SkipForward className="h-7 w-7" /> : <Check className="h-8 w-8" />}
+          </button>
         </div>
-        <button type="button" className="h-12 rounded-xl bg-primary text-sm font-medium text-primary-foreground" onClick={() => go(1)}>{t("nextCard")}</button>
-      </div>
+      )}
     </div>
   );
 }

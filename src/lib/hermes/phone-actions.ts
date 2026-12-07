@@ -16,7 +16,9 @@ export type PhoneAction =
   | { action: 'snooze'; hours: number }
   | { action: 'reschedule'; date: string; time: string }
   | { action: 'cancel_viewing' }
-  | { action: 'confirm_viewing'; date: string; time: string };
+  | { action: 'confirm_viewing'; date: string; time: string }
+  /** Undo a swipe: back to open, at the time it had. */
+  | { action: 'reopen'; due_at: string | null };
 
 type Result = { ok: true } | { ok: false; error: string; status: number };
 
@@ -50,6 +52,10 @@ export function parsePhoneAction(x: unknown): PhoneAction | null {
       return typeof r.date === 'string' && DATE.test(r.date) && typeof r.time === 'string' && TIME.test(r.time)
         ? { action: r.action, date: r.date, time: r.time }
         : null;
+    case 'reopen':
+      return r.due_at === null || (typeof r.due_at === 'string' && !Number.isNaN(Date.parse(r.due_at)))
+        ? { action: 'reopen', due_at: (r.due_at as string | null) ?? null }
+        : null;
     default:
       return null;
   }
@@ -66,6 +72,11 @@ export async function applyPhoneAction(
   const { data: t } = await db.from('tasks').select('id, contact_id, type, title, reason, due_at, status, viewing_key')
     .eq('account_id', accountId).eq('id', taskId).maybeSingle();
   if (!t) return { ok: false, error: 'Task not found', status: 404 };
+  if (a.action === 'reopen') {
+    await db.from('tasks').update({ status: 'open', completed_at: null, due_at: a.due_at }).eq('id', taskId);
+    await syncCalendar(db, accountId, now).catch((e) => console.error('[hermes/phone] calendar:', (e as Error).message));
+    return { ok: true };
+  }
   if (t.status !== 'open') return { ok: false, error: 'Already closed', status: 409 };
   const at = now.toISOString();
   const key = (t.viewing_key as string | null) ?? null;

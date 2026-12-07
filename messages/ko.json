@@ -3283,6 +3283,14 @@
     "nextCard": "다음",
     "call": "전화",
     "you": "나",
-    "failed": "저장하지 못했습니다"
+    "failed": "저장하지 못했습니다",
+    "keep": "유지",
+    "dealRight": "맞음",
+    "undo": "실행 취소",
+    "left": "할 일 {count}개",
+    "showUpcoming": "예정 {count}개 보기",
+    "someone": "누군가",
+    "whoIs": "누구인가요?",
+    "swipeHint": "→ 완료 · ← 나중에 · ↑ WhatsApp"
   }
 }

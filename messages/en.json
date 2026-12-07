@@ -3283,6 +3283,14 @@
     "nextCard": "Next",
     "call": "Call",
     "you": "You",
-    "failed": "Couldn't save that"
+    "failed": "Couldn't save that",
+    "keep": "Keep",
+    "dealRight": "Right",
+    "undo": "Undo",
+    "left": "{count} to do",
+    "showUpcoming": "Show {count} upcoming",
+    "someone": "Someone",
+    "whoIs": "Who is this?",
+    "swipeHint": "→ done · ← later · ↑ WhatsApp"
   }
 }

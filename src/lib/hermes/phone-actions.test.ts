@@ -6,6 +6,8 @@ describe('parsePhoneAction', () => {
     expect(parsePhoneAction({ action: 'done' })).toEqual({ action: 'done' });
     expect(parsePhoneAction({ action: 'snooze', hours: 24 })).toEqual({ action: 'snooze', hours: 24 });
     expect(parsePhoneAction({ action: 'reschedule', date: '2026-12-09', time: '17:30' })).toEqual({ action: 'reschedule', date: '2026-12-09', time: '17:30' });
+    expect(parsePhoneAction({ action: 'reopen', due_at: '2026-12-09T10:00:00Z' })).toEqual({ action: 'reopen', due_at: '2026-12-09T10:00:00Z' });
+    expect(parsePhoneAction({ action: 'reopen', due_at: 'soon' })).toBeNull();
   });
   it('refuses bad times and unknown actions', () => {
     expect(parsePhoneAction({ action: 'reschedule', date: '9 Dec', time: '17:30' })).toBeNull();
