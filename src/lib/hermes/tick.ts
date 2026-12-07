@@ -9,6 +9,7 @@
 // ============================================================
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { chaseStuckDeals, rematchAll, sendBrief } from './autopilot';
 import { autoSortContact } from './auto-sort';
 import { refreshClientSummary } from './client-summary';
 import { PIPELINE_TYPES } from './cover';
@@ -34,7 +35,7 @@ export interface TickResult {
 export async function runTick(db: SupabaseClient, accountId: string, now = new Date()): Promise<TickResult> {
   const { data: s } = await db
     .from('assistant_settings')
-    .select('operator_name, timezone, last_sweep_on')
+    .select('operator_name, timezone, last_sweep_on, last_wrap_on, brief_enabled')
     .eq('account_id', accountId)
     .maybeSingle();
   const operatorName = (s?.operator_name as string | undefined) ?? 'Imran';
@@ -147,6 +148,15 @@ export async function runTick(db: SupabaseClient, accountId: string, now = new D
   if (s?.last_sweep_on !== today && localMinutes(now, timezone) >= SWEEP_FROM_MINUTES) {
     await db.from('assistant_settings').update({ last_sweep_on: today }).eq('account_id', accountId);
     sweep = await runFollowupSweep(db, accountId, operatorName, timezone, now);
+    // Deals sitting too long at a stage get a chase, then the morning brief goes out.
+    await rematchAll(db, accountId).catch((e) => console.error('[tick] matching failed:', e));
+    await chaseStuckDeals(db, accountId, now).catch((e) => console.error('[tick] stuck deals failed:', e));
+    if (s?.brief_enabled !== false) await sendBrief(db, accountId, 'morning', timezone, now).catch((e) => console.error('[tick] brief failed:', e));
+  }
+  // Evening wrap, once, from 7pm his time.
+  if (s?.brief_enabled !== false && s?.last_wrap_on !== today && localMinutes(now, timezone) >= 19 * 60) {
+    await db.from('assistant_settings').update({ last_wrap_on: today }).eq('account_id', accountId);
+    await sendBrief(db, accountId, 'evening', timezone, now).catch((e) => console.error('[tick] wrap failed:', e));
   }
 
   // Google Calendar: never let a calendar problem stop the rest.

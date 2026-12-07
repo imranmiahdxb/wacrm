@@ -12,6 +12,7 @@
 // ============================================================
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { matchClient, matchUnit } from './autopilot';
 
 export type DealKind = 'rent' | 'sale';
 export type DealStage = 'enquiry' | 'viewing' | 'offer' | 'agreed' | 'paperwork' | 'won' | 'lost';
@@ -236,6 +237,8 @@ export async function fileListings(db: SupabaseClient, accountId: string, contac
     if (unitId && contactType === 'owner') {
       await db.from('contact_units').upsert({ account_id: accountId, contact_id: contactId, unit_id: unitId, role: 'owner' }, { onConflict: 'contact_id,unit_id,role', ignoreDuplicates: true });
     }
+    // Who is it for? Clients whose search it suits get a "send this" job.
+    if (unitId && l.status === 'available') await matchUnit(db, accountId, unitId, contactId).catch((e) => console.error('[deal-desk] match unit:', e));
   }
 }
 
@@ -293,4 +296,6 @@ export async function fileRequirement(db: SupabaseClient, accountId: string, con
     .eq('kind', w.purpose).eq('status', 'active').limit(1).maybeSingle();
   if (open) await db.from('requirements').update(row).eq('id', open.id);
   else await db.from('requirements').insert({ account_id: accountId, contact_id: contactId, status: 'active', ...row });
+  // Units already on the books that suit them.
+  await matchClient(db, accountId, contactId).catch((e) => console.error('[deal-desk] match client:', e));
 }

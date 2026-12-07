@@ -21,7 +21,7 @@ import {
 import { normalizePhone } from '@/lib/whatsapp/phone-utils';
 import { handleHermesInbound } from './inbound';
 import { flagLeadCheck } from './lead-intel';
-import { HOT_PREFIX } from './hot-alert';
+import { isOwnNote } from './autopilot';
 import { closeAnsweredTasks } from './answered';
 import { audienceOfType } from './style-audience';
 import { DOC_LABEL, mediaUrlFor, type DocKind } from './linked-media';
@@ -206,8 +206,8 @@ export async function ingestLinkedMessages(
 
   for (const m of messages.sort((a, b) => Date.parse(a.sent_at) - Date.parse(b.sent_at))) {
     try {
-      if (m.self && (m.text ?? '').startsWith(HOT_PREFIX)) {
-        // Our own hot-lead note to him coming back: not an instruction.
+      if (m.self && isOwnNote(m.text)) {
+        // Our own note to him (hot lead, brief) coming back: not an instruction.
         result.skipped++;
         continue;
       } else if (m.self) {
