@@ -887,7 +887,11 @@
       "wonThisMonthTooltip": "Negocios marcados como ganados desde el primer día del mes actual.",
       "lostThisMonth": "Perdidos este mes",
       "lostThisMonthTooltip": "Negocios marcados como perdidos desde el primer día del mes actual.",
-      "howCalculated": "Cómo se calcula {label}"
+      "howCalculated": "Cómo se calcula {label}",
+      "commissionOpen": "Tu comisión ({pct}%)",
+      "commissionOpenTooltip": "{pct}% del valor de los tratos abiertos.",
+      "commissionWon": "Comisión ganada este mes",
+      "commissionWonTooltip": "{pct}% de los tratos ganados este mes."
     }
   },
   "Broadcasts": {

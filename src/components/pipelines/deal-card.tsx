@@ -1,9 +1,14 @@
 "use client";
 
+import { createContext, useContext } from "react";
+
 import type { Deal, PipelineStage } from "@/types";
 import { Calendar, Check, X } from "lucide-react";
 import { formatCurrency } from "@/lib/currency";
 import { useLocale, useTranslations } from "next-intl";
+
+/** % of value he earns on this pipeline (Leasing 5); set by the Pipeline page. */
+export const CommissionContext = createContext<number | null>(null);
 
 interface DealCardProps {
   deal: Deal;
@@ -30,6 +35,7 @@ export function DealCard({ deal, stage, onEdit, isOverlay }: DealCardProps) {
   const t = useTranslations("Pipelines.card");
   const locale = useLocale();
   const contactLabel = deal.contact?.name || deal.contact?.phone || t("noContact");
+  const commissionPct = useContext(CommissionContext);
   const assigneeLabel = deal.assignee?.full_name || null;
 
   return (
@@ -84,6 +90,11 @@ export function DealCard({ deal, stage, onEdit, isOverlay }: DealCardProps) {
       <div className="mt-2 flex items-center justify-between">
         <span className="text-sm font-bold text-primary">
           {formatCurrency(deal.value, deal.currency)}
+          {commissionPct && Number(deal.value) > 0 ? (
+            <span className="ml-1.5 text-[11px] font-medium text-green-600">
+              · {formatCurrency(Number(deal.value) * commissionPct / 100, deal.currency)}
+            </span>
+          ) : null}
         </span>
         {deal.expected_close_date && (
           <span className="flex items-center gap-1 text-[11px] text-muted-foreground">

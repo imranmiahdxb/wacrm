@@ -142,7 +142,7 @@ export async function ensurePipeline(db: SupabaseClient, accountId: string, owne
   const { data: found } = await db.from('pipelines').select('id').eq('account_id', accountId).eq('name', spec.name).limit(1).maybeSingle();
   let id = found?.id as string | undefined;
   if (!id) {
-    const { data: made } = await db.from('pipelines').insert({ account_id: accountId, user_id: ownerId, name: spec.name }).select('id').single();
+    const { data: made } = await db.from('pipelines').insert({ account_id: accountId, user_id: ownerId, name: spec.name, ...(kind === 'rent' ? { commission_pct: 5 } : {}) }).select('id').single();
     id = made?.id as string | undefined;
     if (!id) return null;
     await db.from('pipeline_stages').insert(spec.stages.map((name, position) => ({ pipeline_id: id, name, position, color: spec.colors[position] })));

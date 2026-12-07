@@ -375,6 +375,8 @@ export interface Pipeline {
   user_id: string;
   name: string;
   created_at: string;
+  /** Commission as % of deal value (Leasing: 5% of the annual rent). Null = not shown. */
+  commission_pct?: number | null;
 }
 
 export interface PipelineStage {

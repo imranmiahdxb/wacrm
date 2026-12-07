@@ -7,6 +7,7 @@ import { PipelineBoard } from "@/components/pipelines/pipeline-board";
 import { PipelineSettings } from "@/components/pipelines/pipeline-settings";
 import { DealForm } from "@/components/pipelines/deal-form";
 import { PipelineAnalytics } from "@/components/pipelines/pipeline-analytics";
+import { CommissionContext } from "@/components/pipelines/deal-card";
 import { DealChecks } from "@/components/hermes/deal-checks";
 import { Button } from "@/components/ui/button";
 import {
@@ -228,6 +229,11 @@ export default function PipelinesPage() {
     setDeals(await loadDeals(selectedPipelineId));
   }, [loadDeals, selectedPipelineId]);
 
+  const commissionPct = (() => {
+    const pct = pipelines.find((p) => p.id === selectedPipelineId)?.commission_pct;
+    return pct ? Number(pct) : null;
+  })();
+
   const handleDealMoved = useCallback(
     async (dealId: string, newStageId: string) => {
       // Optimistic update — board already animated; just persist.
@@ -439,7 +445,8 @@ export default function PipelinesPage() {
       ) : (
         <>
           <DealChecks deals={deals} stages={stages} onChange={() => void refreshDeals()} />
-          <PipelineAnalytics stages={stages} deals={deals} />
+          <PipelineAnalytics stages={stages} deals={deals} commissionPct={commissionPct} />
+          <CommissionContext.Provider value={commissionPct}>
           <PipelineBoard
             stages={stages}
             deals={deals}
@@ -447,6 +454,7 @@ export default function PipelinesPage() {
             onAddDeal={handleAddDeal}
             onEditDeal={handleEditDeal}
           />
+          </CommissionContext.Provider>
         </>
       )}
 

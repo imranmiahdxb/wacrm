@@ -24,6 +24,8 @@ import { useTranslations } from "next-intl";
 interface PipelineAnalyticsProps {
   stages: PipelineStage[];
   deals: Deal[];
+  /** % of value he earns (Leasing 5). */
+  commissionPct?: number | null;
 }
 
 /**
@@ -46,7 +48,7 @@ function computeStageProbability(
   return 0.1 + t * (0.9 - 0.1);
 }
 
-export function PipelineAnalytics({ stages, deals }: PipelineAnalyticsProps) {
+export function PipelineAnalytics({ stages, deals, commissionPct = null }: PipelineAnalyticsProps) {
   const t = useTranslations("Pipelines.analytics");
   const { defaultCurrency } = useAuth();
   const sortedStages = useMemo(
@@ -83,7 +85,13 @@ export function PipelineAnalytics({ stages, deals }: PipelineAnalyticsProps) {
       (d) => d.status === "lost" && thisMonth(d),
     ).length;
 
+    const rate = (commissionPct ?? 0) / 100;
+    const openCommission = openDeals.reduce((sum, d) => sum + Number(d.value || 0), 0) * rate;
+    const wonCommission = deals.filter((d) => d.status === "won" && thisMonth(d)).reduce((sum, d) => sum + Number(d.value || 0), 0) * rate;
+
     return {
+      openCommission,
+      wonCommission,
       totalCount,
       totalValue,
       avgValue,
@@ -91,11 +99,29 @@ export function PipelineAnalytics({ stages, deals }: PipelineAnalyticsProps) {
       wonThisMonth,
       lostThisMonth,
     };
-  }, [deals, sortedStages]);
+  }, [deals, sortedStages, commissionPct]);
 
   return (
     <TooltipProvider>
-      <div className="grid grid-cols-2 gap-3 rounded-xl border border-border bg-card/60 p-4 sm:grid-cols-3 xl:grid-cols-6">
+      <div className={`grid grid-cols-2 gap-3 rounded-xl border border-border bg-card/60 p-4 sm:grid-cols-3 ${commissionPct ? "xl:grid-cols-4" : "xl:grid-cols-6"}`}>
+        {commissionPct ? (
+          <>
+            <Metric
+              icon={<DollarSign className="h-4 w-4 text-green-500" />}
+              label={t("commissionOpen", { pct: commissionPct })}
+              value={formatCurrency(stats.openCommission, defaultCurrency)}
+              tooltip={t("commissionOpenTooltip", { pct: commissionPct })}
+              t={t}
+            />
+            <Metric
+              icon={<Trophy className="h-4 w-4 text-green-500" />}
+              label={t("commissionWon")}
+              value={formatCurrency(stats.wonCommission, defaultCurrency)}
+              tooltip={t("commissionWonTooltip", { pct: commissionPct })}
+              t={t}
+            />
+          </>
+        ) : null}
         <Metric
           icon={<BarChart3 className="h-4 w-4 text-muted-foreground" />}
           label={t("totalDeals")}

@@ -887,7 +887,11 @@
       "wonThisMonthTooltip": "Negócios marcados como ganhos desde o primeiro dia do mês atual.",
       "lostThisMonth": "Perdidos neste mês",
       "lostThisMonthTooltip": "Negócios marcados como perdidos desde o primeiro dia do mês atual.",
-      "howCalculated": "Como {label} é calculado"
+      "howCalculated": "Como {label} é calculado",
+      "commissionOpen": "A sua comissão ({pct}%)",
+      "commissionOpenTooltip": "{pct}% do valor dos negócios abertos.",
+      "commissionWon": "Comissão ganha este mês",
+      "commissionWonTooltip": "{pct}% dos negócios ganhos este mês."
     }
   },
   "Broadcasts": {

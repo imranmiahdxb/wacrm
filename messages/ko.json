@@ -887,7 +887,11 @@
       "wonThisMonthTooltip": "이번 달 1일 이후 성사로 표시된 딜입니다.",
       "lostThisMonth": "이번 달 실패",
       "lostThisMonthTooltip": "이번 달 1일 이후 실패로 표시된 딜입니다.",
-      "howCalculated": "{label} 계산 방법"
+      "howCalculated": "{label} 계산 방법",
+      "commissionOpen": "내 커미션 ({pct}%)",
+      "commissionOpenTooltip": "진행 중인 딜 금액의 {pct}%.",
+      "commissionWon": "이번 달 받은 커미션",
+      "commissionWonTooltip": "이번 달 성사된 딜의 {pct}%."
     }
   },
   "Broadcasts": {

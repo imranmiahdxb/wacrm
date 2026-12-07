@@ -887,7 +887,11 @@
       "wonThisMonthTooltip": "Deals marked as Won since the first day of the current month.",
       "lostThisMonth": "Lost This Month",
       "lostThisMonthTooltip": "Deals marked as Lost since the first day of the current month.",
-      "howCalculated": "How {label} is calculated"
+      "howCalculated": "How {label} is calculated",
+      "commissionOpen": "Your commission ({pct}%)",
+      "commissionOpenTooltip": "{pct}% of the value of open deals: what you stand to earn.",
+      "commissionWon": "Commission won this month",
+      "commissionWonTooltip": "{pct}% of deals won this month."
     }
   },
   "Broadcasts": {
