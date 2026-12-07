@@ -3160,7 +3160,10 @@
       "lookingFor": "찾는 조건",
       "openToOthers": "다른 매물도 가능",
       "portal": "{portal} 매물 {ref}"
-    }
+    },
+    "typeLabel": "누구인가요?",
+    "typeSaved": "{type}(으)로 저장했습니다. Hermes가 바꾸지 않습니다.",
+    "typeFailed": "저장하지 못했습니다"
   },
   "Calendar": {
     "title": "캘린더",

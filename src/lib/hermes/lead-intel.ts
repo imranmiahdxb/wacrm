@@ -21,6 +21,7 @@ import { transcript, type TranscriptRow } from './client-summary';
 import { localToUtcIso } from './tasks';
 import { alertHot, hotReason } from './hot-alert';
 import { loadCorrections } from './deal-review';
+import { syncMoveIn } from './move-in';
 import { fileDeal, fileListings, fileRequirement, parseDeal, parseListings, type DealSignal, type ListingSignal } from './deal-desk';
 
 export const LEAD_MESSAGES = 80;
@@ -331,6 +332,15 @@ export async function analyzeLead(
         }).catch((e) => console.error('[hermes/lead] requirement:', e));
       }
     }
+    // Rental enquiry: keep on top of it against the move-in date.
+    if (info.purpose === 'rent' && (type === 'tenant' || type === null)) {
+      const lastMsg = chat[chat.length - 1];
+      const recent = lastMsg ? now.getTime() - Date.parse(lastMsg.created_at) < 3 * 86400_000 : false;
+      await syncMoveIn(db, accountId, contactId, {
+        moveIn: info.move_in, who, wants: detailsLine(info), timezone: opts.timezone, now, askIfMissing: recent,
+      }).catch((e) => console.error('[hermes/lead] move-in:', e));
+    }
+
     // Ready to act and waiting on him: bring it to his attention now.
     if (type !== 'other') {
       const last = chat[chat.length - 1];

@@ -231,10 +231,37 @@ export async function fileListings(db: SupabaseClient, accountId: string, contac
     } else {
       const { data: made } = await db.from('units').insert({ account_id: accountId, building: l.building, unit_no: l.unit_no, ...facts, notes: note }).select('id').single();
       unitId = made?.id as string | undefined;
+      if (unitId && contactType === 'owner' && l.status === 'available') await followUpNewListing(db, accountId, contactId, who, l);
     }
     if (unitId && contactType === 'owner') {
       await db.from('contact_units').upsert({ account_id: accountId, contact_id: contactId, unit_id: unitId, role: 'owner' }, { onConflict: 'contact_id,unit_id,role', ignoreDuplicates: true });
     }
+  }
+}
+
+/**
+ * An owner offered a unit Hermes hasn't seen before: a to-do to get it listed (on the
+ * calendar), and a check-in with the owner a week later unless one is already booked.
+ */
+async function followUpNewListing(db: SupabaseClient, accountId: string, contactId: string, who: string, l: ListingSignal): Promise<void> {
+  const unit = `${l.building} ${l.unit_no}`;
+  const title = `New listing: ${unit}`;
+  const { data: had } = await db.from('tasks').select('id').eq('account_id', accountId).eq('contact_id', contactId).eq('title', title).limit(1).maybeSingle();
+  if (had) return;
+  const facts = [l.beds === 0 ? 'studio' : l.beds ? `${l.beds}BR` : null, l.rent_aed ? `${Math.round(l.rent_aed / 1000)}k/yr` : null, l.price_aed ? `AED ${l.price_aed.toLocaleString('en-US')}` : null, l.available_from ? `available ${l.available_from}` : null].filter(Boolean).join(', ');
+  const now = Date.now();
+  await db.from('tasks').insert({
+    account_id: accountId, contact_id: contactId, type: 'paperwork', source: 'assistant', priority: 2,
+    title, reason: `${who} offered ${unit}${facts ? ` (${facts})` : ''}. Get photos, title deed, Form A and the asking price, then list it.`,
+    due_at: new Date(now + 2 * 3600_000).toISOString(),
+  });
+  const { data: booked } = await db.from('tasks').select('id').eq('account_id', accountId).eq('contact_id', contactId).eq('status', 'open').eq('type', 'callback').limit(1).maybeSingle();
+  if (!booked) {
+    await db.from('tasks').insert({
+      account_id: accountId, contact_id: contactId, type: 'callback', source: 'assistant', priority: 2,
+      title: `Update ${who} on ${unit}`, reason: 'A week since they offered it: share enquiries, viewings and feedback, and check the price.',
+      due_at: new Date(now + 7 * 86400_000).toISOString(),
+    });
   }
 }
 

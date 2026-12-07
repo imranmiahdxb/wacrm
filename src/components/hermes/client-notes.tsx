@@ -10,6 +10,7 @@ import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { CalendarClock, ExternalLink, Loader2, RefreshCw, Sparkles } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import { TypePicker } from './type-picker';
 import { Button } from '@/components/ui/button';
 
 interface Notes {
@@ -93,6 +94,9 @@ export function ClientNotes({ contactId }: { contactId: string }) {
         <Button size="icon" variant="ghost" className="ml-auto h-6 w-6" aria-label={t('refresh')} disabled={busy} onClick={() => void refresh()}>
           {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
         </Button>
+      </div>
+      <div className="mt-2">
+        <TypePicker key={notes?.contact_type ?? 'none'} contactId={contactId} current={notes?.contact_type ?? null} onSaved={(type) => setNotes((n) => (n ? { ...n, contact_type: type } : n))} />
       </div>
       {notes?.ai_summary ? (
         <>

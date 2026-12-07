@@ -3160,7 +3160,10 @@
       "lookingFor": "Procura",
       "openToOthers": "aberto a outras opções",
       "portal": "Anúncio {portal} {ref}"
-    }
+    },
+    "typeLabel": "Quem é?",
+    "typeSaved": "Guardado como {type}. O Hermes não vai alterar.",
+    "typeFailed": "Não foi possível guardar"
   },
   "Calendar": {
     "title": "Calendário",

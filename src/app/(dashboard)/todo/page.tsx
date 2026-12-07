@@ -15,6 +15,7 @@ import { createClient } from '@/lib/supabase/client';
 import { Button } from '@/components/ui/button';
 import { AlarmClock, CalendarClock, CalendarPlus, Check, CheckCheck, HelpCircle, Loader2, ListTodo, MessageCircle, MessagesSquare, Phone, RotateCcw } from 'lucide-react';
 import { DealCheck } from '@/components/hermes/deal-check';
+import { TypePicker } from '@/components/hermes/type-picker';
 import { buildCards, shortTitle, taskAttention, type Attention, type TodoCard, type TodoTask } from '@/lib/hermes/todo-cards';
 
 type Task = TodoTask;
@@ -264,6 +265,9 @@ function PersonCard({
                       <summary className="cursor-pointer text-primary">{t('draft')}</summary>
                       <p className="mt-1 whitespace-pre-line rounded bg-background p-2">{task.draft_message}</p>
                     </details>
+                  )}
+                  {task.type === 'approval' && task.title.startsWith('Who is') && task.contact_id && (
+                    <div className="mt-2"><TypePicker contactId={task.contact_id} current={null} onSaved={onChecked} /></div>
                   )}
                   {task.deal_id ? <DealCheck dealId={task.deal_id} onDone={onChecked} /> : <div className="mt-1 text-[11px] text-muted-foreground">{fmt(task.due_at)}</div>}
                 </div>

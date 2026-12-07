@@ -3160,7 +3160,10 @@
       "lookingFor": "Looking for",
       "openToOthers": "open to other options",
       "portal": "{portal} listing {ref}"
-    }
+    },
+    "typeLabel": "Who is this?",
+    "typeSaved": "Saved as {type}. Hermes won't change it.",
+    "typeFailed": "Couldn't save that"
   },
   "Calendar": {
     "title": "Calendar",
