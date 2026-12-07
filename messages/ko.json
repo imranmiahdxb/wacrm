@@ -3312,6 +3312,7 @@
     "addedNote": "메모 저장됨",
     "daySummary": "할 일 {jobs}개 · 뷰잉 {viewings}개",
     "dayEmpty": "예정된 일이 없습니다.",
-    "allDay": "종일"
+    "allDay": "종일",
+    "fullCrm": "전체 CRM"
   }
 }

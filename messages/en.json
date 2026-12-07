@@ -3312,6 +3312,7 @@
     "addedNote": "Note saved",
     "daySummary": "{jobs} jobs · {viewings} viewings",
     "dayEmpty": "Nothing booked.",
-    "allDay": "All day"
+    "allDay": "All day",
+    "fullCrm": "Full CRM"
   }
 }

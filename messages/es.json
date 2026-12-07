@@ -3312,6 +3312,7 @@
     "addedNote": "Nota guardada",
     "daySummary": "{jobs} tareas · {viewings} visitas",
     "dayEmpty": "Nada programado.",
-    "allDay": "Todo el día"
+    "allDay": "Todo el día",
+    "fullCrm": "CRM completo"
   }
 }

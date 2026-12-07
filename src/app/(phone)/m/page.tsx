@@ -275,7 +275,8 @@ export default function PhonePage() {
       <div className="flex items-center gap-2 px-4 py-3">
         <span className="text-base font-semibold">Hermes</span>
         <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">{t("left", { count: deck.length })}</span>
-        <button type="button" aria-label={t("refresh")} className="ml-auto rounded-full p-2 active:bg-muted" onClick={() => void load()}>
+        <a href="/dashboard?desktop=1" className="ml-auto rounded-full border px-3 py-1 text-xs font-medium text-muted-foreground active:bg-muted">{t("fullCrm")}</a>
+        <button type="button" aria-label={t("refresh")} className="rounded-full p-2 active:bg-muted" onClick={() => void load()}>
           <RefreshCw className="h-5 w-5" />
         </button>
       </div>
