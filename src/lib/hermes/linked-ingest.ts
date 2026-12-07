@@ -39,6 +39,10 @@ export interface LinkedChatMessage {
   kind: string;
   text: string | null;
   sent_at: string;
+  /** Photo, video, PDF or audio the reader uploaded to chat-media (path inside the bucket). */
+  media_path?: string | null;
+  media_mime?: string | null;
+  file_name?: string | null;
 }
 
 const KINDS = new Set(['text', 'image', 'video', 'document', 'audio', 'voice', 'sticker', 'location', 'contact', 'other']);
@@ -68,6 +72,9 @@ export function cleanLinkedMessages(input: unknown, max = 200): LinkedChatMessag
       kind,
       text,
       sent_at: new Date(r.sent_at).toISOString(),
+      media_path: typeof r.media_path === 'string' && /^[0-9a-f-]{36}\/linked\/[A-Za-z0-9._-]{1,200}$/i.test(r.media_path) ? r.media_path : null,
+      media_mime: typeof r.media_mime === 'string' ? r.media_mime.split(';')[0].trim().slice(0, 100) : null,
+      file_name: typeof r.file_name === 'string' && r.file_name.trim() ? r.file_name.trim().slice(0, 200) : null,
     });
   }
   return out;
@@ -212,10 +219,33 @@ export async function ingestLinkedMessages(
         await receive(db, accountId, ownerId, m);
         result.received++;
       }
+      if (m.media_path) await attachMedia(db, accountId, m);
     } catch (err) {
       console.error('[hermes/linked] message failed:', m.id, (err as Error).message);
       result.skipped++;
     }
   }
   return result;
+}
+
+const MEDIA_TYPE: Record<string, string> = { image: 'image', video: 'video', document: 'document', audio: 'audio', voice: 'audio', sticker: 'image' };
+
+/** Pure: the message's type and text once its file is stored. */
+export function mediaFields(m: Pick<LinkedChatMessage, 'kind' | 'text' | 'file_name' | 'media_mime'>): { content_type: string; content_text: string | null } {
+  const content_type = MEDIA_TYPE[m.kind] ?? (m.media_mime?.startsWith('image/') ? 'image' : m.media_mime?.startsWith('video/') ? 'video' : 'document');
+  // A document's caption defaults to its file name; WhatsApp sends the name as the caption when there is none.
+  const content_text = content_type === 'document' ? (m.text ?? m.file_name ?? null) : (m.text && m.text !== m.file_name ? m.text : null);
+  return { content_type, content_text };
+}
+
+/** Points the saved message at the file the reader uploaded, so the chat shows the photo, video or PDF. */
+async function attachMedia(db: SupabaseClient, accountId: string, m: LinkedChatMessage): Promise<void> {
+  if (!m.media_path || !m.media_path.startsWith(`${accountId}/`)) return;
+  const { data: pub } = db.storage.from('chat-media').getPublicUrl(m.media_path);
+  const { content_type, content_text } = mediaFields(m);
+  const { data: rows } = await db.from('messages').select('id, conversation:conversations!inner(account_id)')
+    .eq('message_id', m.id).eq('conversation.account_id', accountId).limit(2);
+  for (const r of rows ?? []) {
+    await db.from('messages').update({ content_type, content_text, media_url: pub.publicUrl, media_type: m.media_mime }).eq('id', r.id);
+  }
 }

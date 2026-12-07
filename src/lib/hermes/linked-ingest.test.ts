@@ -23,7 +23,7 @@ const good = {
 describe('cleanLinkedMessages', () => {
   it('normalises a good message', () => {
     expect(cleanLinkedMessages([good])).toEqual([
-      { id: 'ABC123', chat_phone: '971501234567', from_me: false, self: false, push_name: 'Ahmed', kind: 'text', text: 'Is it still available?', sent_at: '2026-12-06T10:00:00.000Z' },
+      { id: 'ABC123', chat_phone: '971501234567', from_me: false, self: false, push_name: 'Ahmed', kind: 'text', text: 'Is it still available?', sent_at: '2026-12-06T10:00:00.000Z', media_path: null, media_mime: null, file_name: null },
     ]);
   });
 

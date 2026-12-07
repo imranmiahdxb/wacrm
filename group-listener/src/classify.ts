@@ -17,6 +17,10 @@ export interface ChatOut {
   kind: string;
   text: string | null;
   sent_at: string;
+  /** Set once the photo, video or document is stored in the CRM. */
+  media_path?: string | null;
+  media_mime?: string | null;
+  file_name?: string | null;
 }
 
 export interface GroupOut {

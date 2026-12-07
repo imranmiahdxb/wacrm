@@ -76,6 +76,8 @@ const LOCAL_MANUAL_BRAKE = 80;
 const REPLY_CHECK_MS = 10_000;
 // Voice notes are downloaded (read-only) and sent to the CRM to be transcribed. TRANSCRIBE_VOICE=off turns it off.
 const TRANSCRIBE_VOICE = (env('TRANSCRIBE_VOICE', false) || 'on').toLowerCase() !== 'off';
+// Photos, videos and PDFs from chats are stored so the CRM shows them. SAVE_MEDIA=off turns it off.
+const SAVE_MEDIA = (env('SAVE_MEDIA', false) || 'on').toLowerCase() !== 'off';
 const logger = pino({ level: 'warn' });
 
 type GroupPost = Extract<Classified, { type: 'group' }>['post'];
@@ -279,8 +281,71 @@ async function processVoice(): Promise<void> {
   }
 }
 
+// Photos, videos, PDFs and documents: downloaded (read-only, like opening them on the phone),
+// uploaded straight to the CRM's storage, then sent with the message so the chat shows them.
+// Over 16 MB (long videos) or failing three times: the message still arrives, as "[video]" etc.
+const MAX_MEDIA_BYTES = 16 * 1024 * 1024;
+const MEDIA_KINDS = new Set(['image', 'video', 'document', 'sticker']);
+const mediaQueue: { msg: WAMessage; out: ChatOut; tries: number }[] = [];
+let mediaBusy = false;
+
+async function signedJson<T>(path: string, payload: Record<string, unknown>): Promise<T> {
+  const body = JSON.stringify({ account_id: ACCOUNT_ID, ...payload });
+  const res = await fetch(`${CRM_URL}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Hermes-Signature': sign(body) },
+    body,
+  });
+  if (!res.ok) throw new Error(`CRM answered ${res.status}`);
+  return (await res.json()) as T;
+}
+
+async function processMedia(): Promise<void> {
+  if (mediaBusy || !mediaQueue.length || !mediaReupload) return;
+  mediaBusy = true;
+  try {
+    while (mediaQueue.length) {
+      const item = mediaQueue[0];
+      const m = unwrap(item.msg.message);
+      const media = m?.imageMessage ?? m?.videoMessage ?? m?.documentMessage ?? m?.stickerMessage ?? null;
+      const size = Number(media?.fileLength ?? 0);
+      const mime = (media?.mimetype ?? '').split(';')[0].trim();
+      const fileName = m?.documentMessage?.fileName ?? null;
+      if (!media || !mime || size > MAX_MEDIA_BYTES) {
+        chatQueue.push(item.out);
+        mediaQueue.shift();
+        continue;
+      }
+      try {
+        const buf = (await downloadMediaMessage(item.msg, 'buffer', {}, { logger, reuploadRequest: mediaReupload })) as Buffer;
+        if (buf.length > MAX_MEDIA_BYTES) throw new Error('too large');
+        const { path, url } = await signedJson<{ path: string; url: string }>('/api/hermes/linked/media-upload', {
+          message_id: item.out.id, mime, size: buf.length,
+        });
+        const up = await fetch(url, { method: 'PUT', headers: { 'Content-Type': mime, 'x-upsert': 'true' }, body: new Uint8Array(buf) });
+        if (!up.ok) throw new Error(`storage answered ${up.status}`);
+        chatQueue.push({ ...item.out, media_path: path, media_mime: mime, file_name: fileName });
+        mediaQueue.shift();
+      } catch (err) {
+        item.tries++;
+        const msg = (err as Error).message;
+        console.error('[reader] media not stored:', msg);
+        // 415 = a type the CRM doesn't keep (e.g. a zip): send the message without the file.
+        if (item.tries >= 3 || msg === 'too large' || msg.includes('415') || msg.includes('413')) {
+          chatQueue.push(item.out);
+          mediaQueue.shift();
+        }
+        break; // try again on the next flush
+      }
+    }
+  } finally {
+    mediaBusy = false;
+  }
+}
+
 async function flush(): Promise<void> {
   await processVoice();
+  await processMedia();
   if (chatQueue.length) {
     const batch = chatQueue.splice(0, MAX_BATCH);
     try {
@@ -472,12 +537,14 @@ async function start(): Promise<void> {
       if (!isRecent(msg, Date.now())) continue;
       const c = classify(msg, { ownJids, readChats: READ_CHATS, groupIds: GROUP_IDS, groupNames, ignore: IGNORE });
       if (c.type === 'chat' && c.message.kind === 'voice' && TRANSCRIBE_VOICE) voiceQueue.push({ msg, out: c.message, tries: 0 });
+      else if (c.type === 'chat' && MEDIA_KINDS.has(c.message.kind) && SAVE_MEDIA) mediaQueue.push({ msg, out: c.message, tries: 0 });
       else if (c.type === 'chat') chatQueue.push(c.message);
       else if (c.type === 'group') groupQueue.push(c.post);
     }
     chatQueue.splice(MAX_QUEUE);
     groupQueue.splice(MAX_QUEUE);
     voiceQueue.splice(50);
+    mediaQueue.splice(100);
   });
 }
 
