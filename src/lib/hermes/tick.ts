@@ -18,10 +18,12 @@ import { todayIn } from './tasks';
 import { syncCalendar } from '@/lib/google/calendar';
 import { analyzeLead } from './lead-intel';
 import { loadStyleProfile, needsStyleRefresh, refreshStyleProfile } from './style-profile';
+import { AUDIENCE_BATCH, sortAudienceBatch } from './style-audience';
 
 export const SORTS_PER_TICK = 6;
 export const SUMMARIES_PER_TICK = 4;
 export const LEADS_PER_TICK = 6;
+export const AUDIENCE_BATCHES_PER_TICK = 3;
 const SWEEP_FROM_MINUTES = 8 * 60;
 
 export interface TickResult {
@@ -39,8 +41,30 @@ export async function runTick(db: SupabaseClient, accountId: string, now = new D
   const timezone = (s?.timezone as string | undefined) ?? 'Asia/Dubai';
   await db.from('assistant_settings').upsert({ account_id: accountId, last_tick_at: now.toISOString() }, { onConflict: 'account_id' });
 
-  // His writing style: learned from all his messages, refreshed weekly. It's one big read,
-  // so it gets a tick to itself.
+  // His writing style. First sort his past replies by who they went to (client, colleague,
+  // personal), a few batches a tick; then learn each voice. Big AI reads, so they get the tick to themselves.
+  let audienceSorted = 0;
+  let sortingDone = false;
+  for (let i = 0; i < AUDIENCE_BATCHES_PER_TICK; i++) {
+    const n = await sortAudienceBatch(db, accountId, operatorName).catch((e) => {
+      console.error('[tick] audience sort failed:', e);
+      return -1;
+    });
+    if (n < 0) break;
+    audienceSorted += n;
+    if (n < AUDIENCE_BATCH) {
+      sortingDone = true;
+      break;
+    }
+  }
+  if (audienceSorted > 0) {
+    // The current voice keeps working meanwhile; once sorting is done, relearn on the next tick.
+    const current = await loadStyleProfile(db, accountId);
+    if (sortingDone && current) {
+      await db.from('assistant_settings').update({ style_profile: { ...current, version: 1 } }).eq('account_id', accountId);
+    }
+    return { sorted: 0, sweep: null };
+  }
   if (needsStyleRefresh(await loadStyleProfile(db, accountId), now)) {
     await refreshStyleProfile(db, accountId, operatorName, now).catch((e) => console.error('[tick] style refresh failed:', e));
     return { sorted: 0, sweep: null };

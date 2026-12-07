@@ -20,7 +20,7 @@ import { isReadOnly } from '@/lib/whatsapp/read-only';
 import { DEFAULT_CALLBACK_RULES, type Temperature } from './callbacks';
 import { loadContactBrief } from './brief';
 import { pickExamples } from './style';
-import { deAI, loadAllExamples, loadStyleProfile, styleSection, type StyleProfile } from './style-profile';
+import { deAI, loadAllExamples, loadStyleProfile, styleSection, type StyleAudience, type StyleProfile } from './style-profile';
 import { logActivity, todayIn } from './tasks';
 
 const DAY = 24 * 3600_000;
@@ -59,10 +59,10 @@ export function fallbackDraft(name: string | null): string {
   return `Hi ${firstName(name)}, hope you're well. Just following up, any update on your side? 🙏🏼`;
 }
 
-function draftPrompt(operatorName: string, today: string, brief: string, examples: Array<{ context: string | null; reply: string }>, style: StyleProfile | null): string {
+function draftPrompt(operatorName: string, today: string, brief: string, examples: Array<{ context: string | null; reply: string }>, style: StyleProfile | null, audience: StyleAudience = 'client'): string {
   return [
     `Write ONE short WhatsApp follow-up as ${operatorName}, a Dubai real-estate broker, to a client who has gone quiet. First person, in his own voice, one easy question. Today is ${today}.`,
-    styleSection(operatorName, style),
+    styleSection(operatorName, style, audience),
     '',
     'Make it specific to what you know about them (unit, timeline, last thing discussed). Never invent facts, prices or clients. No pressure, no commission or price talk.',
     'Return only the message text, nothing else.',
@@ -118,7 +118,11 @@ export async function runFollowupSweep(db: SupabaseClient, accountId: string, op
   const todo = candidates.filter((c) => !hasOpen.has(c.contact_id)).slice(0, MAX_CHASES_PER_SWEEP);
 
   const config = await loadAiConfig(db, accountId, { requireActive: false });
-  const [exampleRows, style] = await Promise.all([loadAllExamples(db, accountId), loadStyleProfile(db, accountId)]);
+  const [clientExamples, colleagueExamples, style] = await Promise.all([
+    loadAllExamples(db, accountId, 'client'),
+    loadAllExamples(db, accountId, 'colleague'),
+    loadStyleProfile(db, accountId),
+  ]);
 
   let created = 0;
   for (const c of todo) {
@@ -127,14 +131,15 @@ export async function runFollowupSweep(db: SupabaseClient, accountId: string, op
     if (config) {
       try {
         const brief = await loadContactBrief(db, accountId, c.contact_id);
+        const audience: StyleAudience = c.contact?.contact_type === 'agent' ? 'colleague' : 'client';
         const examples = pickExamples(
-          exampleRows,
+          audience === 'colleague' ? colleagueExamples : clientExamples,
           `follow up chase checking in any update still looking ${brief?.text ?? ''}`,
           15,
         );
         const r = await generateReply({
           config,
-          systemPrompt: draftPrompt(operatorName, todayIn(timezone, now), brief?.text ?? 'No notes yet.', examples, style),
+          systemPrompt: draftPrompt(operatorName, todayIn(timezone, now), brief?.text ?? 'No notes yet.', examples, style, audience),
           messages: [{ role: 'user', content: 'Write the follow-up now.' }],
         });
         if (r.text.trim()) draft = deAI(r.text.trim().replace(/^"|"$/g, '')).slice(0, 600);

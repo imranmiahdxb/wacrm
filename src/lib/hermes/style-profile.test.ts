@@ -48,7 +48,8 @@ describe('needsStyleRefresh', () => {
   it('weekly, or when there is no guide yet', () => {
     const now = new Date('2026-12-07T00:00:00Z');
     expect(needsStyleRefresh(null, now)).toBe(true);
-    const base = { stats: styleStats(his), guide: 'x', at: '2026-12-05T00:00:00Z' };
+    const base = { stats: styleStats(his), guide: 'x', version: 2, at: '2026-12-05T00:00:00Z' };
+    expect(needsStyleRefresh({ ...base, version: 1 }, now)).toBe(true);
     expect(needsStyleRefresh(base, now)).toBe(false);
     expect(needsStyleRefresh({ ...base, guide: null }, now)).toBe(true);
     expect(needsStyleRefresh({ ...base, at: '2026-11-20T00:00:00Z' }, now)).toBe(true);

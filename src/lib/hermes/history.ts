@@ -111,7 +111,7 @@ export async function ingestHistory(db: SupabaseClient, accountId: string, chats
     // 1. Style: his replies, deduplicated by WhatsApp id.
     const pairs = pairsFromChat(chat.messages);
     for (let i = 0; i < pairs.length; i += 500) {
-      const rows = pairs.slice(i, i + 500).map((p) => ({ account_id: accountId, source: 'whatsapp-history', ...p }));
+      const rows = pairs.slice(i, i + 500).map((p) => ({ account_id: accountId, source: 'whatsapp-history', chat_phone: chat.chat_phone, ...p }));
       const { error, count } = await db
         .from('style_examples')
         .upsert(rows, { onConflict: 'account_id,wa_id', ignoreDuplicates: true, count: 'exact' });

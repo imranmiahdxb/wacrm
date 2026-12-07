@@ -21,6 +21,7 @@ import {
 import { normalizePhone } from '@/lib/whatsapp/phone-utils';
 import { handleHermesInbound } from './inbound';
 import { flagLeadCheck } from './lead-intel';
+import { audienceOfType } from './style-audience';
 import { cancelWaitingReplies } from './reply-outbox';
 
 export interface LinkedChatMessage {
@@ -152,6 +153,18 @@ async function saveOwnMessage(db: SupabaseClient, accountId: string, ownerId: st
     .from('conversations')
     .update({ last_message_text: text, last_message_at: m.sent_at, updated_at: new Date().toISOString() })
     .eq('id', conv.conversation.id);
+  // His own words keep teaching the style learner, tagged with who they went to.
+  if (m.text && m.text.trim().length >= 2) {
+    const { data: lastTheirs } = await db.from('messages').select('content_text')
+      .eq('conversation_id', conv.conversation.id).eq('sender_type', 'customer').lt('created_at', m.sent_at)
+      .order('created_at', { ascending: false }).limit(1).maybeSingle();
+    await db.from('style_examples').upsert({
+      account_id: accountId, source: 'whatsapp-live', wa_id: m.id, chat_phone: m.chat_phone,
+      context: (lastTheirs?.content_text as string | undefined)?.slice(-800) ?? null, reply: m.text.slice(0, 2000),
+      is_opener: !lastTheirs, sent_at: m.sent_at,
+      audience: audienceOfType((contactOutcome.contact as { contact_type?: string | null }).contact_type),
+    }, { onConflict: 'account_id,wa_id', ignoreDuplicates: true });
+  }
   // He replied himself: nothing of ours goes out to this person, and the draft is done.
   await cancelWaitingReplies(db, accountId, contactOutcome.contact.id, 'answered from the phone');
   // He often confirms a viewing or price himself: look at the chat on the next tick.

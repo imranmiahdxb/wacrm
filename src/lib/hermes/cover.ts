@@ -21,7 +21,8 @@ import { generateReply } from '@/lib/ai/generate';
 import { buildConversationContext } from '@/lib/ai/context';
 import { loadContactBrief } from './brief';
 import { pickExamples } from './style';
-import { deAI, loadAllExamples, loadStyleProfile, styleSection, type StyleProfile } from './style-profile';
+import { deAI, loadAllExamples, loadStyleProfile, styleSection, type StyleAudience, type StyleProfile } from './style-profile';
+import { audienceOfType } from './style-audience';
 import { validCallback } from './notes-extract';
 import { computeCallback, type CallbackIntent, type Temperature } from './callbacks';
 import { loadCallbackRules, localToUtcIso, logActivity, todayIn } from './tasks';
@@ -49,6 +50,8 @@ export interface CoverPromptInput {
   examples: Array<{ context: string | null; reply: string }>;
   /** His learned style (guide + measured habits). */
   style?: StyleProfile | null;
+  /** Who he's writing to: clients get his client voice, agents his colleague voice. */
+  audience?: StyleAudience;
 }
 
 export function buildCoverPrompt(x: CoverPromptInput): string {
@@ -58,7 +61,7 @@ export function buildCoverPrompt(x: CoverPromptInput): string {
   return [
     `You are writing WhatsApp replies as ${x.operatorName}, a Dubai real-estate broker (leasing first, some sales), while he is busy. Write in the first person, as ${x.operatorName}. Today is ${x.today} (Asia/Dubai).`,
     '',
-    styleSection(x.operatorName, x.style ?? null),
+    styleSection(x.operatorName, x.style ?? null, x.audience ?? 'client'),
     '- In this chat, his own earlier messages (the assistant turns) show exactly how he talks to this person: match them.',
     '- Goes straight to facts: availability, furnished or not, price, access for viewings, title deed and Emirates ID early. One question at a time.',
     '',
@@ -235,10 +238,12 @@ export async function handleCoverMessage(
     return;
   }
 
+  // Clients get his client voice; agents his colleague voice. Banter never reaches a client.
+  const audience: StyleAudience = audienceOfType(contact.contact_type as string | null) === 'colleague' ? 'colleague' : 'client';
   const [brief, history, allExamples, summaryRes, style] = await Promise.all([
     loadContactBrief(db, accountId, contactId),
     buildConversationContext(db, conversationId, 60),
-    loadAllExamples(db, accountId),
+    loadAllExamples(db, accountId, audience),
     db.from('contacts').select('ai_summary').eq('account_id', accountId).eq('id', contactId).maybeSingle(),
     loadStyleProfile(db, accountId),
   ]);
@@ -256,6 +261,7 @@ export async function handleCoverMessage(
       summary: (summaryRes.data?.ai_summary as string | null | undefined) ?? null,
       examples,
       style,
+      audience,
     }),
     messages: history.length ? history : [{ role: 'user', content: incomingText }],
   });
