@@ -19,6 +19,7 @@ import { loadAiConfig } from '@/lib/ai/config';
 import { generateReply } from '@/lib/ai/generate';
 import { transcript, type TranscriptRow } from './client-summary';
 import { localToUtcIso } from './tasks';
+import { fileDeal, fileListings, fileRequirement, parseDeal, parseListings, type DealSignal, type ListingSignal } from './deal-desk';
 
 export const LEAD_MESSAGES = 80;
 
@@ -54,7 +55,7 @@ export function extractPortalLinks(text: string): PortalLink[] {
 
 /** Cheap gate before spending AI on a message. */
 export function mightMatter(text: string): boolean {
-  return /bayut|propertyfinder|property finder|dubizzle|view|viewing|visit|see (it|the|unit|apartment|flat|villa)|show you|available|tomorrow|today|tonight|morning|afternoon|evening|monday|tuesday|wednesday|thursday|friday|saturday|sunday|\b\d{1,2}(:|\.)\d{2}\b|\b\d{1,2} ?(am|pm)\b|budget|move|cheque|bed|br\b|studio|furnished|rent|buy|price|aed|\bk\b|\d{2,3}k/i.test(text);
+  return /\b\d{3,4}\b|unit|apartment|villa|listing|offer|deposit|ejari|contract|mou|form f|transfer|keys|handover|cheque|aed|\bk\b|bayut|propertyfinder|property finder|dubizzle|view|viewing|visit|see (it|the|unit|apartment|flat|villa)|show you|available|tomorrow|today|tonight|morning|afternoon|evening|monday|tuesday|wednesday|thursday|friday|saturday|sunday|\b\d{1,2}(:|\.)\d{2}\b|\b\d{1,2} ?(am|pm)\b|budget|move|cheque|bed|br\b|studio|furnished|rent|buy|price|aed|\bk\b|\d{2,3}k/i.test(text);
 }
 
 // ------------------------------------------------------------
@@ -82,6 +83,10 @@ export interface LeadInfo {
   wants_other_options: boolean;
   viewings: Viewing[];
   portal_links: PortalLink[];
+  /** The deal this chat is about, and how far it has got. */
+  deal: DealSignal | null;
+  /** Specific units shared in the chat (by owners or agents). */
+  listings: ListingSignal[];
 }
 
 export function buildLeadPrompt(operatorName: string, todayLine: string): string {
@@ -99,10 +104,14 @@ Return ONLY JSON, no markdown:
  "furnishing":"furnished"|"unfurnished"|"either"|null,
  "other":"anything else they need (pets, parking, view, floor)" or null,
  "wants_other_options":true if they asked about or are open to other properties than the one they enquired about,
- "viewings":[{"date":"YYYY-MM-DD","time":"HH:mm" or null,"place":"building and unit, or what is being viewed","status":"proposed"|"confirmed"|"cancelled"|"done"}]}
+ "viewings":[{"date":"YYYY-MM-DD","time":"HH:mm" or null,"place":"building and unit, or what is being viewed","status":"proposed"|"confirmed"|"cancelled"|"done"}],
+ "deal":{"kind":"rent"|"sale","side":"landlord"|"tenant"|"buyer"|"seller","unit":"building and unit" or null,"stage":"enquiry"|"viewing"|"offer"|"agreed"|"paperwork"|"won"|"lost","value_aed":number or null} or null,
+ "listings":[{"building":"...","unit_no":"...","beds":number or null (0 = studio),"size_sqft":number or null,"rent_aed":yearly number or null,"price_aed":number or null,"furnished":true|false|null,"cheques":number or null,"available_from":"YYYY-MM-DD" or null,"status":"available"|"let"|"sold"}]}
 
 Viewings: "place" is the building and unit number (e.g. "Burj Crown 2304"); if the unit isn't named in the chat, use the building or the listing they enquired about. Never write "this unit" or "the place".
 List every viewing discussed, latest state only, one entry per viewing (if a viewing was moved, give only the new date). "confirmed" means both sides agreed a day; "proposed" means suggested but not agreed. Work out real dates from words like "tomorrow" or "Saturday" using the message's date. Times are Dubai time, 24h.
+Deal: only when this chat is a real piece of business ${operatorName} is working on (renting out or renting, buying or selling a property). Stage: "enquiry" = asked about it; "viewing" = viewing booked or done; "offer" = an offer or price being negotiated; "agreed" = terms agreed; "paperwork" = contract, Ejari, deposit, MOU/Form F, cheques being collected; "won" = moved in, keys handed over, or transfer done; "lost" = they went elsewhere, it's no longer available, or they're not interested. value_aed = the yearly rent or the price agreed or asked. null when the chat isn't a deal (e.g. friends, admin, a colleague chatting).
+Listings: only specific units with a building AND a unit number that someone shared (an owner offering their unit, an agent sending one, or ${operatorName} sending options). Prices in AED as plain numbers (130k = 130000).
 Only what the chat says. Never invent numbers, names, dates or units. Use [] and null when unknown.`;
 }
 
@@ -140,6 +149,8 @@ export function parseLeadInfo(raw: string, links: PortalLink[]): LeadInfo | null
     wants_other_options: j.wants_other_options === true,
     viewings: viewings.slice(0, 10),
     portal_links: links,
+    deal: parseDeal(j.deal),
+    listings: parseListings(j.listings),
   };
 }
 
@@ -238,7 +249,7 @@ export async function analyzeLead(
     const [{ data: rows }, { data: contact }, { count }] = await Promise.all([
       db.from('messages').select('sender_type, content_text, created_at').eq('conversation_id', conversationId)
         .eq('content_type', 'text').order('created_at', { ascending: false }).limit(LEAD_MESSAGES),
-      db.from('contacts').select('name, phone').eq('account_id', accountId).eq('id', contactId).maybeSingle(),
+      db.from('contacts').select('name, phone, contact_type').eq('account_id', accountId).eq('id', contactId).maybeSingle(),
       db.from('messages').select('id', { count: 'exact', head: true }).eq('conversation_id', conversationId),
     ]);
     const chat = ((rows ?? []) as TranscriptRow[]).reverse();
@@ -277,6 +288,19 @@ export async function analyzeLead(
     }
     for (const u of plan.update) await db.from('tasks').update({ title: u.title, due_at: u.due_at }).eq('id', u.id);
     if (plan.cancel.length) await db.from('tasks').update({ status: 'cancelled', completed_at: now.toISOString() }).in('id', plan.cancel);
+
+    // File it: the deal and its stage, units shared, and what they're looking for.
+    const type = (contact?.contact_type as string | null) ?? null;
+    if (type !== 'other') {
+      if (info.deal) await fileDeal(db, accountId, contactId, conversationId, who, info.deal).catch((e) => console.error('[hermes/lead] deal:', e));
+      if (info.listings.length) await fileListings(db, accountId, contactId, type, who, info.listings).catch((e) => console.error('[hermes/lead] listings:', e));
+      if (type !== 'agent') {
+        await fileRequirement(db, accountId, contactId, {
+          purpose: info.purpose === 'buy' ? 'buy' : info.purpose === 'rent' ? 'rent' : null,
+          areas: info.areas, buildings: info.buildings, bedrooms: info.bedrooms, budget: info.budget, move_in: info.move_in, other: info.other,
+        }).catch((e) => console.error('[hermes/lead] requirement:', e));
+      }
+    }
     return info;
   } catch (err) {
     console.error('[hermes/lead] failed:', (err as Error).message);

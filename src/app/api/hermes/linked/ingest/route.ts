@@ -6,10 +6,11 @@
 // Nothing is ever sent back to WhatsApp from here.
 // ============================================================
 
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 import { verifySignatureHeader } from '@/lib/webhooks/sign';
 import { supabaseAdmin } from '@/lib/ai/admin-client';
 import { cleanLinkedMessages, ingestLinkedMessages } from '@/lib/hermes/linked-ingest';
+import { triageRecent } from '@/lib/hermes/triage';
 
 export const maxDuration = 60;
 
@@ -41,6 +42,11 @@ export async function POST(request: Request) {
       messages,
       typeof body.own_phone === 'string' ? body.own_phone : null,
     );
+    // Right after answering the reader: sort new people and file deals/viewings from what just came in.
+    if (result.outgoing > 0 || result.received > 0) {
+      const accountId = body.account_id;
+      after(() => triageRecent(supabaseAdmin(), accountId).catch((e) => console.error('[hermes/linked] triage failed:', e)));
+    }
     return NextResponse.json({ ok: true, ...result });
   } catch (err) {
     console.error('[hermes/linked] ingest failed:', (err as Error).message);

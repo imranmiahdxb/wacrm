@@ -20,7 +20,7 @@ import { analyzeLead } from './lead-intel';
 import { loadStyleProfile, needsStyleRefresh, refreshStyleProfile } from './style-profile';
 import { AUDIENCE_BATCH, sortAudienceBatch } from './style-audience';
 
-export const SORTS_PER_TICK = 6;
+export const SORTS_PER_TICK = 10;
 export const SUMMARIES_PER_TICK = 4;
 export const LEADS_PER_TICK = 6;
 export const AUDIENCE_BATCHES_PER_TICK = 3;

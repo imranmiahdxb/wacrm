@@ -1,0 +1,237 @@
+// ============================================================
+// Deal desk: what the chat reader (lead-intel) finds, filed where it
+// belongs, as messages come in.
+//   • deals  → "Leasing" or "Sales" pipeline, one open deal per person
+//              and kind, moved forward as the chat moves (never back,
+//              except to Lost);
+//   • units  → shared by owners or agents ("Burj Crown 2304, 1BR, 120k"),
+//              into Units with asking rent/price and who shared it;
+//   • wants  → what a client is looking for, into Requirements, so it
+//              can be matched to units.
+// Pure helpers first (tested), then the writes.
+// ============================================================
+
+import type { SupabaseClient } from '@supabase/supabase-js';
+
+export type DealKind = 'rent' | 'sale';
+export type DealStage = 'enquiry' | 'viewing' | 'offer' | 'agreed' | 'paperwork' | 'won' | 'lost';
+
+export const PIPELINES: Record<DealKind, { name: string; stages: string[]; colors: string[] }> = {
+  rent: {
+    name: 'Leasing',
+    stages: ['New enquiry', 'Viewing', 'Offer', 'Agreed', 'Contract & Ejari', 'Moved in', 'Lost'],
+    colors: ['#64748b', '#3b82f6', '#f59e0b', '#8b5cf6', '#06b6d4', '#22c55e', '#ef4444'],
+  },
+  sale: {
+    name: 'Sales',
+    stages: ['Enquiry', 'Viewing', 'Offer', 'MOU / Form F', 'Transfer', 'Completed', 'Lost'],
+    colors: ['#64748b', '#3b82f6', '#f59e0b', '#8b5cf6', '#06b6d4', '#22c55e', '#ef4444'],
+  },
+};
+
+const STAGE_INDEX: Record<DealStage, number> = { enquiry: 0, viewing: 1, offer: 2, agreed: 3, paperwork: 4, won: 5, lost: 6 };
+
+export interface DealSignal {
+  kind: DealKind;
+  side: 'landlord' | 'tenant' | 'buyer' | 'seller' | null;
+  unit: string | null;
+  stage: DealStage;
+  value_aed: number | null;
+}
+
+export interface ListingSignal {
+  building: string;
+  unit_no: string;
+  beds: number | null;
+  size_sqft: number | null;
+  rent_aed: number | null;
+  price_aed: number | null;
+  furnished: boolean | null;
+  cheques: number | null;
+  available_from: string | null;
+  status: 'available' | 'let' | 'sold';
+}
+
+/** Pure: "130k", "AED 120,000", "1.4M", "1.2 million" → number of AED. */
+export function parseAed(text: string | null | undefined): number | null {
+  if (!text) return null;
+  const m = text.replace(/,/g, '').match(/(\d+(?:\.\d+)?)\s*(k|m|mn|million|thousand)?\b/i);
+  if (!m) return null;
+  let n = Number(m[1]);
+  const unit = (m[2] ?? '').toLowerCase();
+  if (unit === 'k' || unit === 'thousand') n *= 1_000;
+  else if (unit === 'm' || unit === 'mn' || unit === 'million') n *= 1_000_000;
+  return n >= 1_000 ? Math.round(n) : null;
+}
+
+/** Pure: "studio" → [0,0], "2BR" → [2,2], "2-3 bed" → [2,3]. */
+export function parseBeds(text: string | null | undefined): [number, number] | null {
+  if (!text) return null;
+  if (/studio/i.test(text)) return [0, 0];
+  const m = text.match(/(\d+(?:\.5)?)\s*(?:-|–|to)\s*(\d+(?:\.5)?)/) ?? text.match(/(\d+(?:\.5)?)/);
+  if (!m) return null;
+  const a = Number(m[1]);
+  const b = Number(m[2] ?? m[1]);
+  return a <= 10 && b <= 10 ? [Math.min(a, b), Math.max(a, b)] : null;
+}
+
+/** Pure: where an open deal should go next. Never backwards, except to lost; won/lost close it. */
+export function nextStage(current: number | null, signal: DealStage): { index: number; status: 'open' | 'won' | 'lost' } | null {
+  const target = STAGE_INDEX[signal];
+  if (signal === 'lost') return { index: STAGE_INDEX.lost, status: 'lost' };
+  if (current !== null && target <= current) return null;
+  return { index: target, status: signal === 'won' ? 'won' : 'open' };
+}
+
+export function parseDeal(raw: unknown): DealSignal | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const d = raw as Record<string, unknown>;
+  const kind = d.kind === 'rent' || d.kind === 'sale' ? d.kind : null;
+  const stage = typeof d.stage === 'string' && d.stage in STAGE_INDEX ? (d.stage as DealStage) : null;
+  if (!kind || !stage) return null;
+  const side = ['landlord', 'tenant', 'buyer', 'seller'].includes(d.side as string) ? (d.side as DealSignal['side']) : null;
+  const value = typeof d.value_aed === 'number' && d.value_aed > 1000 ? Math.round(d.value_aed) : null;
+  return { kind, side, unit: typeof d.unit === 'string' && d.unit.trim() ? d.unit.trim().slice(0, 120) : null, stage, value_aed: value };
+}
+
+export function parseListings(raw: unknown): ListingSignal[] {
+  if (!Array.isArray(raw)) return [];
+  const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
+  const out: ListingSignal[] = [];
+  for (const x of raw.slice(0, 15)) {
+    if (!x || typeof x !== 'object') continue;
+    const l = x as Record<string, unknown>;
+    const building = typeof l.building === 'string' ? l.building.trim().slice(0, 80) : '';
+    const unit = typeof l.unit_no === 'string' || typeof l.unit_no === 'number' ? String(l.unit_no).trim().slice(0, 20) : '';
+    if (!building || !unit) continue; // only real, specific units
+    out.push({
+      building,
+      unit_no: unit,
+      beds: num(l.beds) ?? (l.beds === 0 ? 0 : null),
+      size_sqft: num(l.size_sqft),
+      rent_aed: num(l.rent_aed),
+      price_aed: num(l.price_aed),
+      furnished: typeof l.furnished === 'boolean' ? l.furnished : null,
+      cheques: num(l.cheques),
+      available_from: typeof l.available_from === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(l.available_from) ? l.available_from : null,
+      status: l.status === 'let' || l.status === 'sold' ? l.status : 'available',
+    });
+  }
+  return out;
+}
+
+// ------------------------------------------------------------
+// Writes
+// ------------------------------------------------------------
+
+async function ownerOf(db: SupabaseClient, accountId: string): Promise<{ owner: string; currency: string } | null> {
+  const { data } = await db.from('accounts').select('owner_user_id, default_currency').eq('id', accountId).maybeSingle();
+  return data?.owner_user_id ? { owner: data.owner_user_id as string, currency: (data.default_currency as string | null) ?? 'AED' } : null;
+}
+
+/** The Leasing or Sales pipeline, created with its stages the first time. */
+export async function ensurePipeline(db: SupabaseClient, accountId: string, ownerId: string, kind: DealKind): Promise<{ id: string; stages: string[] } | null> {
+  const spec = PIPELINES[kind];
+  const { data: found } = await db.from('pipelines').select('id').eq('account_id', accountId).eq('name', spec.name).limit(1).maybeSingle();
+  let id = found?.id as string | undefined;
+  if (!id) {
+    const { data: made } = await db.from('pipelines').insert({ account_id: accountId, user_id: ownerId, name: spec.name }).select('id').single();
+    id = made?.id as string | undefined;
+    if (!id) return null;
+    await db.from('pipeline_stages').insert(spec.stages.map((name, position) => ({ pipeline_id: id, name, position, color: spec.colors[position] })));
+  }
+  const { data: stages } = await db.from('pipeline_stages').select('id, name, position').eq('pipeline_id', id).order('position');
+  const byName = new Map((stages ?? []).map((s) => [s.name as string, s.id as string]));
+  const ids = spec.stages.map((n) => byName.get(n)).filter((x): x is string => Boolean(x));
+  return ids.length === spec.stages.length ? { id, stages: ids } : null;
+}
+
+export async function fileDeal(db: SupabaseClient, accountId: string, contactId: string, conversationId: string, who: string, deal: DealSignal): Promise<void> {
+  const acct = await ownerOf(db, accountId);
+  if (!acct) return;
+  const pipe = await ensurePipeline(db, accountId, acct.owner, deal.kind);
+  if (!pipe) return;
+  const { data: open } = await db.from('deals').select('id, stage_id, value')
+    .eq('account_id', accountId).eq('contact_id', contactId).eq('pipeline_id', pipe.id).eq('status', 'open')
+    .order('created_at', { ascending: false }).limit(1).maybeSingle();
+  const current = open ? pipe.stages.indexOf(open.stage_id as string) : null;
+  const next = nextStage(current, deal.stage);
+  const title = `${deal.kind === 'rent' ? 'Rent' : 'Sale'}${deal.unit ? ` · ${deal.unit}` : ''} · ${who}`;
+  if (open) {
+    const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
+    if (next) {
+      patch.stage_id = pipe.stages[next.index];
+      patch.status = next.status;
+    }
+    if (deal.value_aed && !Number(open.value)) patch.value = deal.value_aed;
+    if (deal.unit) patch.title = title;
+    if (Object.keys(patch).length > 1) await db.from('deals').update(patch).eq('id', open.id);
+    return;
+  }
+  if (!next || next.status === 'lost') return; // nothing to open
+  await db.from('deals').insert({
+    account_id: accountId, user_id: acct.owner, pipeline_id: pipe.id, stage_id: pipe.stages[next.index],
+    contact_id: contactId, conversation_id: conversationId, title, value: deal.value_aed ?? 0,
+    currency: acct.currency, status: next.status, notes: 'Opened by Hermes from the WhatsApp chat.',
+  });
+}
+
+export async function fileListings(db: SupabaseClient, accountId: string, contactId: string, contactType: string | null, who: string, listings: ListingSignal[]): Promise<void> {
+  const today = new Date().toISOString().slice(0, 10);
+  for (const l of listings) {
+    const { data: existing } = await db.from('units').select('id, notes').eq('account_id', accountId)
+      .ilike('building', l.building).eq('unit_no', l.unit_no).limit(1).maybeSingle();
+    const facts: Record<string, unknown> = {
+      status: l.status === 'let' ? 'let' : l.status === 'sold' ? 'sold' : 'listed',
+      ...(l.beds !== null ? { beds: l.beds } : {}),
+      ...(l.size_sqft ? { size_sqft: Math.round(l.size_sqft) } : {}),
+      ...(l.rent_aed ? { asking_rent: l.rent_aed } : {}),
+      ...(l.price_aed ? { asking_price: l.price_aed } : {}),
+      ...(l.furnished !== null ? { furnished: l.furnished } : {}),
+      ...(l.cheques ? { cheques_accepted: Math.round(l.cheques) } : {}),
+      updated_at: new Date().toISOString(),
+    };
+    const note = `${today}: shared by ${who}${l.available_from ? `, available ${l.available_from}` : ''}`;
+    let unitId = existing?.id as string | undefined;
+    if (existing) {
+      const notes = existing.notes && (existing.notes as string).includes(note) ? existing.notes : [existing.notes, note].filter(Boolean).join('\n').slice(-2000);
+      await db.from('units').update({ ...facts, notes }).eq('id', existing.id);
+    } else {
+      const { data: made } = await db.from('units').insert({ account_id: accountId, building: l.building, unit_no: l.unit_no, ...facts, notes: note }).select('id').single();
+      unitId = made?.id as string | undefined;
+    }
+    if (unitId && contactType === 'owner') {
+      await db.from('contact_units').upsert({ account_id: accountId, contact_id: contactId, unit_id: unitId, role: 'owner' }, { onConflict: 'contact_id,unit_id,role', ignoreDuplicates: true });
+    }
+  }
+}
+
+export interface Wants {
+  purpose: 'rent' | 'buy' | null;
+  areas: string[];
+  buildings: string[];
+  bedrooms: string | null;
+  budget: string | null;
+  move_in: string | null;
+  other: string | null;
+}
+
+export async function fileRequirement(db: SupabaseClient, accountId: string, contactId: string, w: Wants): Promise<void> {
+  if (!w.purpose) return;
+  if (!w.areas.length && !w.buildings.length && !w.bedrooms && !w.budget) return;
+  const beds = parseBeds(w.bedrooms);
+  const row = {
+    kind: w.purpose,
+    buildings: w.buildings,
+    communities: w.areas,
+    beds_min: beds?.[0] ?? null,
+    beds_max: beds?.[1] ?? null,
+    budget_max: parseAed(w.budget),
+    move_by: w.move_in && /^\d{4}-\d{2}-\d{2}$/.test(w.move_in) ? w.move_in : null,
+    notes: w.other,
+  };
+  const { data: open } = await db.from('requirements').select('id').eq('account_id', accountId).eq('contact_id', contactId)
+    .eq('kind', w.purpose).eq('status', 'active').limit(1).maybeSingle();
+  if (open) await db.from('requirements').update(row).eq('id', open.id);
+  else await db.from('requirements').insert({ account_id: accountId, contact_id: contactId, status: 'active', ...row });
+}
