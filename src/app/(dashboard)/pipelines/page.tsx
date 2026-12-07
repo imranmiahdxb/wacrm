@@ -156,11 +156,21 @@ export default function PipelinesPage() {
         if (seeded) list = await loadPipelines();
       }
 
+      // Open on the pipeline with the most deals (Hermes files rentals under "Leasing"),
+      // not simply the oldest one, which may be an empty starter pipeline.
+      let busiest = list[0]?.id ?? "";
+      if (list.length > 1) {
+        const { data: rows } = await supabase.from("deals").select("pipeline_id").limit(1000);
+        const counts = new Map<string, number>();
+        for (const r of rows ?? []) counts.set(r.pipeline_id as string, (counts.get(r.pipeline_id as string) ?? 0) + 1);
+        busiest = [...list].sort((a, b) => (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0))[0].id;
+      }
+
       if (cancelled) return;
       setPipelines(list);
       if (list.length > 0) {
         setSelectedPipelineId((prev) =>
-          prev && list.some((p) => p.id === prev) ? prev : list[0].id,
+          prev && list.some((p) => p.id === prev) ? prev : busiest,
         );
       } else {
         setSelectedPipelineId("");
@@ -170,7 +180,7 @@ export default function PipelinesPage() {
     return () => {
       cancelled = true;
     };
-  }, [loadPipelines, seedDefaultPipeline, accountId]);
+  }, [loadPipelines, seedDefaultPipeline, accountId, supabase]);
 
   // Load stages + deals whenever selected pipeline changes.
   // Clearing on no-selection is a legitimate sync with URL/prop
