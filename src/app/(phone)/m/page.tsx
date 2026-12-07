@@ -26,6 +26,11 @@ type Swipe = "right" | "left" | "up";
 const RANK: Record<Attention, number> = { needs_you: 0, overdue: 1, today: 2, week: 3, later: 4 };
 const THRESHOLD = 90;
 
+/** A "Check deal" question (other tasks can carry a deal too). */
+function isCheckTask(t: { deal_id?: string | null; title: string }): boolean {
+  return Boolean(t.deal_id && t.title.startsWith('Check deal:'));
+}
+
 /** In the deck now: no time, or its time has come (a couple of minutes' grace). */
 function dueNow(t: { due_at: string | null }, now: number): boolean {
   return !t.due_at || Date.parse(t.due_at) <= now + 2 * 60_000;
@@ -35,6 +40,13 @@ function waLink(phone: string | null | undefined, text: string | null): string |
   const digits = (phone ?? "").replace(/\D/g, "");
   if (digits.length < 8) return null;
   return `https://wa.me/${digits}${text ? `?text=${encodeURIComponent(text)}` : ""}`;
+}
+
+function initials(name: string): string {
+  const parts = name.replace(/[^\p{L}\p{N} ]/gu, " ").trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return "?";
+  if (/^\d+$/.test(parts[0])) return "#";
+  return (parts[0][0] + (parts[1]?.[0] ?? "")).toUpperCase();
 }
 
 function localParts(iso: string | null, tz: string): { date: string; time: string } {
@@ -123,6 +135,7 @@ export default function PhonePage() {
   const isViewing = top?.type === "viewing";
   const futureViewing = Boolean(isViewing && top?.due_at && Date.parse(top.due_at) > now);
   const isConfirm = (top?.viewing_key ?? "").endsWith("|confirm");
+  const isCheck = Boolean(top && isCheckTask(top));
   const isWho = top?.type === "approval" && top.title.startsWith("Who is");
   const draft = top?.draft_message ?? null;
   const wa = waLink(contact?.phone, draft);
@@ -151,7 +164,7 @@ export default function PhonePage() {
   function meaning(dir: Swipe): string {
     if (dir === "up") return "WhatsApp";
     if (futureViewing) return t("keep");
-    if (top?.deal_id) return dir === "right" ? t("dealRight") : t("inHour");
+    if (isCheck) return dir === "right" ? t("dealRight") : t("inHour");
     return dir === "right" ? t("done") : t("inHour");
   }
 
@@ -177,7 +190,7 @@ export default function PhonePage() {
       return;
     }
     setGone((g) => [...g, task.id]);
-    if (task.deal_id && dir === "right") {
+    if (isCheckTask(task) && dir === "right") {
       const res = await fetch(`/api/hermes/deals/${task.deal_id}/review`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ verdict: "right" }) }).catch(() => null);
       if (!res?.ok) {
         setGone((g) => g.filter((x) => x !== task.id));
@@ -251,11 +264,12 @@ export default function PhonePage() {
   const hint: Swipe | null = drag ? (drag.y < -40 && Math.abs(drag.x) < 60 ? "up" : drag.x > 40 ? "right" : drag.x < -40 ? "left" : null) : flying;
   const name = contact?.name || contact?.phone || t("someone");
   const wants = wantsOf(contact?.lead_info ?? null);
+  const accent = top?.title.includes("🔥") ? "bg-orange-500" : isViewing || isConfirm ? "bg-violet-500" : isCheck ? "bg-sky-500" : isWho ? "bg-fuchsia-500" : top?.type === "chase" || top?.type === "callback" ? "bg-amber-500" : "bg-primary";
   const att = top ? taskAttention(top, now, tz) : null;
   const attLabel: Record<Attention, string> = { needs_you: t("needsYou"), overdue: t("overdue"), today: t("today"), week: t("thisWeek"), later: t("later") };
 
   return (
-    <div className="flex h-full select-none flex-col" style={{ paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}>
+    <div className="flex h-full select-none flex-col" style={{ paddingTop: "env(safe-area-inset-top)" }}>
       <div className="flex items-center gap-2 px-4 py-3">
         <span className="text-base font-semibold">Hermes</span>
         <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">{t("left", { count: deck.length })}</span>
@@ -276,10 +290,11 @@ export default function PhonePage() {
           </div>
         ) : (
           <>
-            {under && <div className="absolute inset-0 translate-y-2 scale-[0.96] rounded-3xl border bg-card opacity-70" />}
+            {deck[2] && <div className="absolute inset-0 translate-y-4 scale-[0.92] rounded-3xl border bg-card opacity-40" />}
+            {under && <div className="absolute inset-0 translate-y-2 scale-[0.96] rounded-3xl border bg-card opacity-70 transition-transform" style={{ transform: drag ? `translateY(4px) scale(${0.96 + Math.min(Math.abs(drag.x) / 3000, 0.04)})` : undefined }} />}
             <div
-              className="absolute inset-0 flex touch-none flex-col overflow-hidden rounded-3xl border bg-card shadow-lg"
-              style={{ transform: `translate(${dx}px, ${dy}px) rotate(${dx / 18}deg)`, transition: drag && !flying ? "none" : "transform 180ms ease-out" }}
+              className="absolute inset-0 flex touch-none flex-col overflow-hidden rounded-3xl border bg-card shadow-2xl shadow-black/10"
+              style={{ transform: `translate(${dx}px, ${dy}px) rotate(${dx / 18}deg)`, transition: drag && !flying ? "none" : "transform 260ms cubic-bezier(.2,.9,.3,1.2)" }}
               onPointerDown={onPointerDown}
               onPointerMove={onPointerMove}
               onPointerUp={onPointerUp}
@@ -289,10 +304,13 @@ export default function PhonePage() {
               {hint === "left" && <div className="pointer-events-none absolute right-5 top-5 z-10 rotate-12 rounded-lg border-4 border-amber-500 bg-card/80 px-3 py-1 text-xl font-bold uppercase text-amber-500">{meaning("left")}</div>}
               {hint === "up" && <div className="pointer-events-none absolute inset-x-0 bottom-24 z-10 mx-auto w-fit rounded-lg border-4 border-emerald-600 bg-card/80 px-3 py-1 text-xl font-bold text-emerald-600">WhatsApp</div>}
 
+              <div className={`h-1.5 w-full ${accent}`} />
               <div className="p-5 pb-3">
-                <div className="flex items-center gap-2">
-                  {top.title.includes("🔥") && <Flame className="h-6 w-6 shrink-0 text-orange-500" />}
-                  <h1 className="truncate text-2xl font-bold">{name}</h1>
+                <div className="flex items-center gap-3">
+                  <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-lg font-bold text-white ${accent}`}>
+                    {top.title.includes("🔥") ? <Flame className="h-6 w-6" /> : initials(name)}
+                  </div>
+                  <h1 className="min-w-0 truncate text-2xl font-bold">{name}</h1>
                 </div>
                 <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
                   {att && <span className={`rounded-full px-2 py-0.5 font-medium ${RANK[att] <= 1 ? "bg-amber-500/15 text-amber-600" : "bg-muted text-muted-foreground"}`}>{attLabel[att]}</span>}
@@ -314,7 +332,7 @@ export default function PhonePage() {
                   {draft && <p className="mt-3 rounded-xl bg-background p-3 text-sm italic">&ldquo;{draft}&rdquo;</p>}
                 </div>
 
-                {top.deal_id && <div className="mt-3" data-noswipe><DealCheck dealId={top.deal_id} onDone={() => void load()} /></div>}
+                {isCheck && top.deal_id && <div className="mt-3" data-noswipe><DealCheck dealId={top.deal_id} onDone={() => void load()} /></div>}
                 {isWho && top.contact_id && <div className="mt-3" data-noswipe><TypePicker contactId={top.contact_id} current={null} onSaved={() => void load()} /></div>}
                 {!isWho && top.contact_id && !contact?.contact_type && (
                   <div className="mt-3" data-noswipe>
@@ -331,7 +349,7 @@ export default function PhonePage() {
                     {isViewing && <button type="button" className="h-11 flex-1 rounded-xl border text-sm font-medium text-red-600" onClick={() => void cancelViewing(top)}>{t("cancelViewing")}</button>}
                   </div>
                 )}
-                {!isViewing && !isConfirm && !top.deal_id && !editing && (
+                {!isViewing && !isConfirm && !isCheck && !editing && (
                   <button type="button" data-noswipe className="mt-3 h-11 w-full rounded-xl border text-sm font-medium" onClick={() => setEditing({ mode: "reschedule", ...localParts(top.due_at, tz) })}>{t("changeTime")}</button>
                 )}
                 {editing && (
@@ -369,16 +387,16 @@ export default function PhonePage() {
 
       {top && (
         <div className="flex items-center justify-center gap-5 px-4 py-4">
-          <button type="button" aria-label={meaning("left")} className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-amber-500 text-amber-500 active:scale-95" onClick={() => void swipe("left")}>
+          <button type="button" aria-label={meaning("left")} className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-amber-500 bg-card text-amber-500 shadow-lg active:scale-90" onClick={() => void swipe("left")}>
             {futureViewing ? <SkipForward className="h-7 w-7" /> : <X className="h-8 w-8" />}
           </button>
           {contact?.phone && (
-            <a href={`tel:${contact.phone.replace(/[^\d+]/g, "")}`} aria-label={t("call")} className="flex h-12 w-12 items-center justify-center rounded-full border active:scale-95"><Phone className="h-5 w-5" /></a>
+            <a href={`tel:${contact.phone.replace(/[^\d+]/g, "")}`} aria-label={t("call")} className="flex h-12 w-12 items-center justify-center rounded-full border bg-card shadow active:scale-90"><Phone className="h-5 w-5" /></a>
           )}
-          <button type="button" aria-label="WhatsApp" className="flex h-16 w-16 items-center justify-center rounded-full bg-green-600 text-white active:scale-95" onClick={() => void swipe("up")}>
+          <button type="button" aria-label="WhatsApp" className="flex h-[72px] w-[72px] items-center justify-center rounded-full bg-green-600 text-white shadow-lg shadow-green-600/40 active:scale-90" onClick={() => void swipe("up")}>
             <MessageCircle className="h-8 w-8" />
           </button>
-          <button type="button" aria-label={meaning("right")} className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-green-500 text-green-500 active:scale-95" onClick={() => void swipe("right")}>
+          <button type="button" aria-label={meaning("right")} className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-green-500 bg-card text-green-500 shadow-lg active:scale-90" onClick={() => void swipe("right")}>
             {futureViewing ? <SkipForward className="h-7 w-7" /> : <Check className="h-8 w-8" />}
           </button>
         </div>

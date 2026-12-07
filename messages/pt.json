@@ -3292,6 +3292,24 @@
     "someone": "Alguém",
     "whoIs": "Quem é?",
     "swipeHint": "→ feito · ← daqui a 1 hora · ↑ WhatsApp",
-    "inHour": "Daqui a 1 hora"
+    "inHour": "Daqui a 1 hora",
+    "tabJobs": "Tarefas",
+    "tabToday": "Hoje",
+    "add": "Adicionar",
+    "kind_viewing": "Visita",
+    "kind_followup": "Seguimento",
+    "kind_note": "Nota",
+    "whoPlaceholder": "Quem? Nome ou número",
+    "whoOptional": "Quem? (opcional)",
+    "change": "Mudar",
+    "placePlaceholder": "Onde? ex. Burj Crown 2304",
+    "followupPlaceholder": "O que fazer",
+    "notePlaceholder": "Nota",
+    "addedViewing": "Visita marcada. Calendário atualizado",
+    "addedFollowup": "Seguimento adicionado",
+    "addedNote": "Nota guardada",
+    "daySummary": "{jobs} tarefas · {viewings} visitas",
+    "dayEmpty": "Nada marcado.",
+    "allDay": "Dia inteiro"
   }
 }

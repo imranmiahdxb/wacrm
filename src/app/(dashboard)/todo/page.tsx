@@ -269,7 +269,7 @@ function PersonCard({
                   {task.type === 'approval' && task.title.startsWith('Who is') && task.contact_id && (
                     <div className="mt-2"><TypePicker contactId={task.contact_id} current={null} onSaved={onChecked} /></div>
                   )}
-                  {task.deal_id ? <DealCheck dealId={task.deal_id} onDone={onChecked} /> : <div className="mt-1 text-[11px] text-muted-foreground">{fmt(task.due_at)}</div>}
+                  {task.deal_id && task.title.startsWith('Check deal:') ? <DealCheck dealId={task.deal_id} onDone={onChecked} /> : <div className="mt-1 text-[11px] text-muted-foreground">{fmt(task.due_at)}</div>}
                 </div>
                 {many && (
                   <div className="flex shrink-0 gap-1">

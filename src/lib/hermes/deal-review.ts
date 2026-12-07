@@ -52,6 +52,8 @@ export async function reviewDeal(db: SupabaseClient, accountId: string, dealId: 
     await db.from('deals').update({ hermes_check: null, confirmed_at: now.toISOString() }).eq('id', dealId);
   } else if (input.verdict === 'not_deal') {
     after = 'not a deal';
+    // Close its check card first: deleting the deal only clears the task's deal_id.
+    await db.from('tasks').update({ status: 'done', completed_at: now.toISOString() }).eq('account_id', accountId).eq('deal_id', dealId).eq('status', 'open');
     await db.from('deals').delete().eq('id', dealId);
     if (contactId) await db.from('contacts').update({ not_a_deal: true }).eq('account_id', accountId).eq('id', contactId);
   } else {

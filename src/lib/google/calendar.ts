@@ -156,7 +156,7 @@ export function inWindow(dueAt: string, now: Date): boolean {
 
 /** Pure: what to do with a task on push. */
 export function pushAction(t: SyncTask, hash: string, now: Date): 'create' | 'update' | 'delete' | 'none' {
-  const wanted = t.status === 'open' && inWindow(t.due_at, now) && !t.deal_id;
+  const wanted = t.status === 'open' && inWindow(t.due_at, now) && !(t.deal_id && t.title.startsWith('Check deal:'));
   if (!wanted) return t.gcal_event_id ? 'delete' : 'none';
   if (!t.gcal_event_id) return 'create';
   return t.gcal_hash === hash ? 'none' : 'update';

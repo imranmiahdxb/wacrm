@@ -3292,6 +3292,24 @@
     "someone": "Someone",
     "whoIs": "Who is this?",
     "swipeHint": "→ done · ← in 1 hour · ↑ WhatsApp",
-    "inHour": "In 1 hour"
+    "inHour": "In 1 hour",
+    "tabJobs": "Jobs",
+    "tabToday": "Today",
+    "add": "Add",
+    "kind_viewing": "Viewing",
+    "kind_followup": "Follow-up",
+    "kind_note": "Note",
+    "whoPlaceholder": "Who? Type a name or number",
+    "whoOptional": "Who? (optional)",
+    "change": "Change",
+    "placePlaceholder": "Where? e.g. Burj Crown 2304",
+    "followupPlaceholder": "What to do, e.g. chase the chiller fix",
+    "notePlaceholder": "Note, e.g. prefers high floor, pets allowed",
+    "addedViewing": "Viewing booked. Calendar updated",
+    "addedFollowup": "Follow-up added",
+    "addedNote": "Note saved",
+    "daySummary": "{jobs} jobs · {viewings} viewings",
+    "dayEmpty": "Nothing booked.",
+    "allDay": "All day"
   }
 }

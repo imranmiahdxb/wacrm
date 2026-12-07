@@ -3292,6 +3292,24 @@
     "someone": "누군가",
     "whoIs": "누구인가요?",
     "swipeHint": "→ 완료 · ← 1시간 후 · ↑ WhatsApp",
-    "inHour": "1시간 후"
+    "inHour": "1시간 후",
+    "tabJobs": "할 일",
+    "tabToday": "오늘",
+    "add": "추가",
+    "kind_viewing": "뷰잉",
+    "kind_followup": "후속",
+    "kind_note": "메모",
+    "whoPlaceholder": "누구? 이름 또는 번호",
+    "whoOptional": "누구? (선택)",
+    "change": "변경",
+    "placePlaceholder": "어디? 예: Burj Crown 2304",
+    "followupPlaceholder": "할 일",
+    "notePlaceholder": "메모",
+    "addedViewing": "뷰잉 예약됨. 캘린더 업데이트",
+    "addedFollowup": "후속 추가됨",
+    "addedNote": "메모 저장됨",
+    "daySummary": "할 일 {jobs}개 · 뷰잉 {viewings}개",
+    "dayEmpty": "예정된 일이 없습니다.",
+    "allDay": "종일"
   }
 }
