@@ -107,3 +107,19 @@ describe('planViewings', () => {
     expect(planViewings([{ ...v, date: '2026-12-01' }], [], ctx).create).toEqual([]);
   });
 });
+
+describe('planViewings and his own changes', () => {
+  const v = { place: 'Burj Crown 2304', date: '2026-12-08', time: '17:00', status: 'confirmed' as const };
+  const key = viewingKey(v);
+  const existing = [
+    { id: 'a', viewing_key: key, due_at: '2026-12-08T15:00:00.000Z', status: 'open', title: 'Viewing: Burj Crown 2304', hand_set_at: '2026-12-06T09:00:00.000Z' },
+  ];
+  const ctx = { timezone: 'Asia/Dubai', now: new Date('2026-12-06T10:00:00Z'), who: 'Reece', details: '' };
+  it('keeps the time he set while the chat has said nothing newer', () => {
+    expect(planViewings([v], existing, { ...ctx, lastMessageAt: Date.parse('2026-12-06T08:00:00Z') }).update).toEqual([]);
+  });
+  it('takes a later change from the chat', () => {
+    const plan = planViewings([v], existing, { ...ctx, lastMessageAt: Date.parse('2026-12-06T09:30:00Z') });
+    expect(plan.update.map((u) => u.id)).toContain('a');
+  });
+});

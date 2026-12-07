@@ -178,6 +178,14 @@ export interface ExistingViewingTask {
   due_at: string;
   status: string;
   title: string;
+  /** When he last changed it himself (phone app). The reader only moves it again for chat news after that. */
+  hand_set_at?: string | null;
+}
+
+/** Pure: he set this by hand and the chat has said nothing since, so his time stands. */
+export function heldByHim(e: Pick<ExistingViewingTask, 'hand_set_at'>, lastMessageAt: number | null | undefined): boolean {
+  if (!e.hand_set_at) return false;
+  return !(lastMessageAt && lastMessageAt > Date.parse(e.hand_set_at));
 }
 
 export interface ViewingPlan {
@@ -189,7 +197,7 @@ export interface ViewingPlan {
 export function planViewings(
   viewings: Viewing[],
   existing: ExistingViewingTask[],
-  ctx: { timezone: string; now: Date; who: string; details: string },
+  ctx: { timezone: string; now: Date; who: string; details: string; lastMessageAt?: number | null },
 ): ViewingPlan {
   const plan: ViewingPlan = { create: [], update: [], cancel: [] };
   const live = new Map<string, Viewing>();
@@ -206,7 +214,7 @@ export function planViewings(
     const title = `Viewing: ${v.place}`;
     const mine = open.find((e) => e.viewing_key === key);
     if (mine) {
-      if (mine.title !== title || Math.abs(Date.parse(mine.due_at) - Date.parse(due)) > 60_000) plan.update.push({ id: mine.id, title, due_at: due });
+      if (!heldByHim(mine, ctx.lastMessageAt) && (mine.title !== title || Math.abs(Date.parse(mine.due_at) - Date.parse(due)) > 60_000)) plan.update.push({ id: mine.id, title, due_at: due });
     } else if (!existing.some((e) => e.viewing_key === key)) {
       const soon = Date.parse(due) - ctx.now.getTime() < 2 * 86400_000;
       plan.create.push({ key, title, due_at: due, priority: soon ? 1 : 2, reason: `With ${ctx.who}. ${ctx.details}`.trim(), after: false });
@@ -216,7 +224,7 @@ export function planViewings(
     const after = open.find((e) => e.viewing_key === afterKey);
     {
       if (after) {
-        if (Math.abs(Date.parse(after.due_at) - Date.parse(afterDue)) > 60_000) plan.update.push({ id: after.id, title: after.title, due_at: afterDue });
+        if (!heldByHim(after, ctx.lastMessageAt) && !(mine && heldByHim(mine, ctx.lastMessageAt)) && Math.abs(Date.parse(after.due_at) - Date.parse(afterDue)) > 60_000) plan.update.push({ id: after.id, title: after.title, due_at: afterDue });
       } else if (!existing.some((e) => e.viewing_key === afterKey)) {
         plan.create.push({ key: afterKey, title: `How did the viewing go? ${v.place}`, due_at: afterDue, priority: 2, reason: `Ask ${ctx.who} how the viewing went, then update the owner.`, after: true });
       }
@@ -307,10 +315,13 @@ export async function analyzeLead(
       lead_info: info, lead_info_at: now.toISOString(), lead_info_messages: count ?? 0, lead_check_needed: false,
     }).eq('account_id', accountId).eq('id', contactId);
 
-    const { data: existing } = await db.from('tasks').select('id, viewing_key, due_at, status, title')
+    const viewingTasks = (cols: string) => db.from('tasks').select(cols)
       .eq('account_id', accountId).eq('contact_id', contactId).not('viewing_key', 'is', null).limit(100);
+    const first = await viewingTasks('id, viewing_key, due_at, status, title, hand_set_at');
+    // Before migration 123 there's no hand_set_at: read without it rather than lose the existing viewings.
+    const existing = first.error ? (await viewingTasks('id, viewing_key, due_at, status, title')).data : first.data;
     const who = (contact?.name as string | null) || (contact?.phone as string | null) || 'the client';
-    const plan = planViewings(info.viewings, (existing ?? []) as ExistingViewingTask[], { timezone: opts.timezone, now, who, details: detailsLine(info) });
+    const plan = planViewings(info.viewings, (existing ?? []) as unknown as ExistingViewingTask[], { timezone: opts.timezone, now, who, details: detailsLine(info), lastMessageAt: chat.length ? Date.parse(chat[chat.length - 1].created_at) : null });
     for (const c of plan.create) {
       await db.from('tasks').insert({
         account_id: accountId, contact_id: contactId, type: c.after ? 'call' : 'viewing', title: c.title, reason: c.reason,
