@@ -97,6 +97,8 @@ let connected = false;
 let activeReplyTools: ReplyTools | null = null;
 // For downloading voice notes: asks WhatsApp to refresh an expired media link, nothing else.
 let mediaReupload: ((m: WAMessage) => Promise<WAMessage>) | null = null;
+// History scroll-back: asks his own phone for older messages of one chat (a message to himself, never to anyone else).
+let historyFetch: ((count: number, key: { remoteJid: string; id: string; fromMe: boolean }, ts: number) => Promise<string>) | null = null;
 let replying = false;
 const sentTimes: number[] = [];
 const manualTimes: number[] = [];
@@ -353,6 +355,35 @@ async function processMedia(): Promise<void> {
   }
 }
 
+// History scroll-back (switched on in the CRM): about one request a minute, a daily cap, one chat
+// at a time, clients first. What the phone sends back arrives as history and is uploaded like the
+// link-time history. Read-only: the request goes to his own phone, nothing to any contact.
+const BACKFILL_MS = 60_000;
+const BACKFILL_DAILY_CAP = 300;
+let backfillDay = '';
+let backfillCount = 0;
+
+async function backfill(): Promise<void> {
+  if (!connected || !historyFetch || !READ_CHATS) return;
+  const day = new Date().toISOString().slice(0, 10);
+  if (day !== backfillDay) {
+    backfillDay = day;
+    backfillCount = 0;
+  }
+  if (backfillCount >= BACKFILL_DAILY_CAP) return;
+  try {
+    const { target } = await signedJson<{ target: { chat_phone: string; oldest_id: string; oldest_from_me: boolean; oldest_ts: number; count: number } | null }>(
+      '/api/hermes/linked/outbox', { action: 'backfill' },
+    );
+    if (!target) return;
+    await sleep(between(2_000, 15_000)); // not on the minute, like a person scrolling
+    await historyFetch(Math.min(target.count, 50), { remoteJid: `${target.chat_phone}@s.whatsapp.net`, id: target.oldest_id, fromMe: target.oldest_from_me }, target.oldest_ts * 1000);
+    backfillCount++;
+  } catch (err) {
+    console.error('[reader] history request failed:', (err as Error).message);
+  }
+}
+
 async function flush(): Promise<void> {
   await processVoice();
   await processMedia();
@@ -436,6 +467,7 @@ async function start(): Promise<void> {
   }
   activeReplyTools = replyTools;
   mediaReupload = sock.updateMediaMessage.bind(sock);
+  historyFetch = sock.fetchMessageHistory.bind(sock) as typeof historyFetch;
 
   sock.ev.on('creds.update', saveCreds);
 
@@ -567,5 +599,6 @@ if (!LIST_ONLY) {
   setInterval(() => void sendDueReplies(), REPLY_CHECK_MS);
   setInterval(() => void uploadHistory(), HISTORY_CHECK_MS);
   setInterval(() => void tick(), TICK_MS);
+  setInterval(() => void backfill(), BACKFILL_MS);
 }
 void start();

@@ -3220,6 +3220,14 @@
     "copy": "복사",
     "copied": "복사됨",
     "showMeta": "대신 Meta WhatsApp API 사용(고급)",
-    "hideMeta": "Meta 설정 숨기기"
+    "hideMeta": "Meta 설정 숨기기",
+    "backfillTitle": "이전 채팅 기록 가져오기",
+    "backfillDesc": "휴대폰에 이전 메시지를 채팅별로 천천히 요청합니다(WhatsApp 데스크톱에서 위로 스크롤하는 것과 같음). 고객 먼저, 그다음 중개인, 개인 채팅은 제외. 약 1분에 한 번, 채팅당 최대 1,000개. 휴대폰이 온라인이어야 하며 읽기만 합니다.",
+    "backfillProgress": "{total}개 중 {done}개 채팅 완료",
+    "backfillOn": "기록을 천천히 가져오는 중",
+    "backfillOff": "기록 가져오기 중지",
+    "on": "켜짐",
+    "off": "꺼짐",
+    "failed": "저장하지 못했습니다. 다시 시도하세요."
   }
 }

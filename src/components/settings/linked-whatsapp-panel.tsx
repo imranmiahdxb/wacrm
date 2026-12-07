@@ -6,7 +6,8 @@
 // Meta's Cloud API setup stays tucked away for anyone who wants it.
 // ============================================================
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { createClient } from '@/lib/supabase/client';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { CheckCircle2, Copy, Smartphone, WifiOff } from 'lucide-react';
@@ -24,6 +25,30 @@ export function LinkedWhatsAppPanel() {
   const t = useTranslations('LinkedWhatsApp');
   const reader = useReaderStatus();
   const [showMeta, setShowMeta] = useState(false);
+  const [backfill, setBackfill] = useState<{ on: boolean; done: number; total: number } | null>(null);
+
+  useEffect(() => {
+    const db = createClient();
+    const id = setTimeout(async () => {
+      const [{ data: s }, { count: total }, { count: done }] = await Promise.all([
+        db.from('assistant_settings').select('backfill_enabled').maybeSingle(),
+        db.from('conversations').select('id', { count: 'exact', head: true }),
+        db.from('conversations').select('id', { count: 'exact', head: true }).eq('backfill_done', true),
+      ]);
+      setBackfill({ on: s?.backfill_enabled === true, done: done ?? 0, total: total ?? 0 });
+    }, 0);
+    return () => clearTimeout(id);
+  }, []);
+
+  async function toggleBackfill(on: boolean) {
+    const db = createClient();
+    const { data: s } = await db.from('assistant_settings').select('account_id').maybeSingle();
+    if (!s) return toast.error(t('failed'));
+    const { error } = await db.from('assistant_settings').update({ backfill_enabled: on }).eq('account_id', s.account_id);
+    if (error) return toast.error(t('failed'));
+    setBackfill((b) => (b ? { ...b, on } : b));
+    toast.success(on ? t('backfillOn') : t('backfillOff'));
+  }
   const phone = reader.phone ? `+${reader.phone.replace(/\D/g, '')}` : null;
 
   return (
@@ -55,6 +80,20 @@ export function LinkedWhatsAppPanel() {
           <li>{t('how3')}</li>
           <li>{t('how4')}</li>
         </ul>
+      </div>
+
+      <div className="space-y-2 rounded-lg border p-4 text-sm">
+        <div className="flex items-center justify-between gap-3">
+          <div className="font-medium">{t('backfillTitle')}</div>
+          {backfill && (
+            <label className="inline-flex cursor-pointer items-center gap-2">
+              <span className="text-xs text-muted-foreground">{backfill.on ? t('on') : t('off')}</span>
+              <input type="checkbox" className="h-4 w-4" checked={backfill.on} onChange={(e) => void toggleBackfill(e.target.checked)} />
+            </label>
+          )}
+        </div>
+        <p className="text-muted-foreground">{t('backfillDesc')}</p>
+        {backfill?.on && <p className="text-xs text-muted-foreground">{t('backfillProgress', { done: backfill.done, total: backfill.total })}</p>}
       </div>
 
       <div className="space-y-2 rounded-lg border p-4 text-sm">

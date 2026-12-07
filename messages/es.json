@@ -3220,6 +3220,14 @@
     "copy": "Copiar",
     "copied": "Copiado",
     "showMeta": "Usar la API de WhatsApp de Meta (avanzado)",
-    "hideMeta": "Ocultar configuración de Meta"
+    "hideMeta": "Ocultar configuración de Meta",
+    "backfillTitle": "Traer historial antiguo",
+    "backfillDesc": "Pide poco a poco a tu teléfono mensajes antiguos, un chat cada vez (como al subir en WhatsApp Desktop): primero clientes, luego agentes, nunca chats personales. Una petición por minuto aprox., hasta 1.000 mensajes por chat. El teléfono debe estar conectado. Solo lee.",
+    "backfillProgress": "{done} de {total} chats completos",
+    "backfillOn": "Trayendo historial, poco a poco",
+    "backfillOff": "Ya no se trae historial",
+    "on": "Sí",
+    "off": "No",
+    "failed": "No se pudo guardar. Inténtalo de nuevo."
   }
 }

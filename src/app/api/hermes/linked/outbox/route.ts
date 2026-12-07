@@ -5,6 +5,7 @@
 //   { account_id, action: 'claim' }                → { replies: [...] }
 //   { account_id, action: 'result', id, ok, wa_message_id?, error? }
 //   { account_id, action: 'tick' }                 → background sorting and the daily sweep
+//   { account_id, action: 'backfill' }             → the next chat to scroll back (or null)
 // Every claim re-checks the switch, cover mode, hours, limits and the
 // 24-hour reply rule, so nothing goes out that shouldn't.
 // ============================================================
@@ -14,6 +15,7 @@ import { verifySignatureHeader } from '@/lib/webhooks/sign';
 import { supabaseAdmin } from '@/lib/ai/admin-client';
 import { claimDueReplies, recordReplyResult } from '@/lib/hermes/reply-outbox';
 import { runTick } from '@/lib/hermes/tick';
+import { nextBackfillTarget } from '@/lib/hermes/backfill';
 
 export const maxDuration = 60;
 
@@ -38,6 +40,9 @@ export async function POST(request: Request) {
   try {
     if (body.action === 'claim') {
       return NextResponse.json({ replies: await claimDueReplies(db, body.account_id) });
+    }
+    if (body.action === 'backfill') {
+      return NextResponse.json({ target: await nextBackfillTarget(db, body.account_id) });
     }
     if (body.action === 'tick') {
       return NextResponse.json({ ok: true, ...(await runTick(db, body.account_id)) });

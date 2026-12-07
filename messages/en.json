@@ -3220,6 +3220,14 @@
     "copy": "Copy",
     "copied": "Copied",
     "showMeta": "Use Meta's WhatsApp API instead (advanced)",
-    "hideMeta": "Hide Meta setup"
+    "hideMeta": "Hide Meta setup",
+    "backfillTitle": "Fetch older chat history",
+    "backfillDesc": "Slowly asks your phone for older messages, one chat at a time (like scrolling up in WhatsApp Desktop): clients first, then agents, never personal chats. About one request a minute, up to 1,000 messages a chat, so drafts and notes know the whole story. Your phone needs to be online. It only reads.",
+    "backfillProgress": "{done} of {total} chats fully fetched",
+    "backfillOn": "Fetching older history, slowly",
+    "backfillOff": "Stopped fetching history",
+    "on": "On",
+    "off": "Off",
+    "failed": "Couldn't save. Try again."
   }
 }

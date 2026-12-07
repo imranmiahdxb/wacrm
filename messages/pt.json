@@ -3220,6 +3220,14 @@
     "copy": "Copiar",
     "copied": "Copiado",
     "showMeta": "Usar a API do WhatsApp da Meta (avançado)",
-    "hideMeta": "Ocultar configuração da Meta"
+    "hideMeta": "Ocultar configuração da Meta",
+    "backfillTitle": "Buscar histórico antigo",
+    "backfillDesc": "Pede aos poucos ao seu telefone mensagens antigas, uma conversa por vez (como rolar para cima no WhatsApp Desktop): clientes primeiro, depois agentes, nunca conversas pessoais. Cerca de um pedido por minuto, até 1.000 mensagens por conversa. O telefone precisa estar online. Só lê.",
+    "backfillProgress": "{done} de {total} conversas completas",
+    "backfillOn": "Buscando histórico, aos poucos",
+    "backfillOff": "Parou de buscar histórico",
+    "on": "Ligado",
+    "off": "Desligado",
+    "failed": "Não foi possível salvar. Tente de novo."
   }
 }
