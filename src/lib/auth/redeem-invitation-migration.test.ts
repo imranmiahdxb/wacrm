@@ -20,6 +20,8 @@ const tablesWithoutDomainData = new Set([
   "deal_reviews",
   // His labels with a chat excerpt, taught to the sorter: made from contacts, which are checked.
   "type_lessons",
+  // His phone's saved names: a lookup, it only names contacts, which are checked.
+  "address_book",
 ]);
 
 function accountScopedTables(): Set<string> {

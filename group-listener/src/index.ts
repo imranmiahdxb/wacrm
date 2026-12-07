@@ -384,6 +384,43 @@ async function backfill(): Promise<void> {
   }
 }
 
+// Saved contact names (his phone's address book, which WhatsApp shares with linked devices),
+// sent to the CRM so chats show his names, not bare numbers. Read-only: nothing is sent to anyone.
+const BOOK_MARKER = 'contacts-synced.txt';
+const book = new Map<string, string>();
+let bookResync: (() => Promise<void>) | null = null;
+
+/** Pure: a saved name and phone from a Baileys contact, or null (push names are not his names). */
+export function savedContact(c: { id?: string | null; name?: string | null; phoneNumber?: string | null }): { phone: string; name: string } | null {
+  const name = (c.name ?? '').trim();
+  const jid = [c.phoneNumber, c.id].find((j) => typeof j === 'string' && j.endsWith('@s.whatsapp.net'));
+  if (!name || !jid) return null;
+  const phone = jid.split('@')[0].split(':')[0].replace(/\D/g, '');
+  return phone.length >= 8 ? { phone, name: name.slice(0, 120) } : null;
+}
+
+function noteContacts(list: Array<{ id?: string | null; name?: string | null; phoneNumber?: string | null }>): void {
+  for (const c of list) {
+    const s = savedContact(c);
+    if (s) book.set(s.phone, s.name);
+  }
+}
+
+async function flushBook(): Promise<void> {
+  if (!book.size) return;
+  const all = [...book.entries()].map(([phone, name]) => ({ phone, name }));
+  for (let i = 0; i < all.length; i += 500) {
+    const chunk = all.slice(i, i + 500);
+    try {
+      await signedJson('/api/hermes/linked/contacts', { contacts: chunk });
+      for (const c of chunk) if (book.get(c.phone) === c.name) book.delete(c.phone);
+    } catch (err) {
+      console.error('[reader] contact names upload failed:', (err as Error).message);
+      return;
+    }
+  }
+}
+
 async function flush(): Promise<void> {
   await processVoice();
   await processMedia();
@@ -468,6 +505,9 @@ async function start(): Promise<void> {
   activeReplyTools = replyTools;
   mediaReupload = sock.updateMediaMessage.bind(sock);
   historyFetch = sock.fetchMessageHistory.bind(sock) as typeof historyFetch;
+  bookResync = () => sock.resyncAppState(['critical_unblock_low'], true);
+  sock.ev.on('contacts.upsert', (list) => noteContacts(list));
+  sock.ev.on('contacts.update', (list) => noteContacts(list));
 
   sock.ev.on('creds.update', saveCreds);
 
@@ -502,6 +542,13 @@ async function start(): Promise<void> {
       }
       attempts = 0;
       connected = true;
+      // Once: ask the phone for the saved contact names (what WhatsApp Desktop does when linking).
+      if (READ_CHATS && !existsSync(BOOK_MARKER)) {
+        setTimeout(() => {
+          void bookResync?.().then(() => writeFileSync(BOOK_MARKER, new Date().toISOString() + '\n'))
+            .catch((err) => console.error('[reader] contact names sync failed:', (err as Error).message));
+        }, 20_000);
+      }
       const me = sock.user;
       ownPhone = (me?.id ?? '').split(':')[0].split('@')[0].replace(/\D/g, '');
       ownJids = [me?.id, (me as { lid?: string } | undefined)?.lid].filter(Boolean).map((j) => `${String(j).split(':')[0].split('@')[0]}`);
@@ -560,7 +607,8 @@ async function start(): Promise<void> {
   });
 
   // History WhatsApp hands over at link time: saved to disk, uploaded in pieces, never treated as new messages.
-  sock.ev.on('messaging-history.set', ({ messages }) => {
+  sock.ev.on('messaging-history.set', ({ messages, contacts }) => {
+    noteContacts(contacts ?? []);
     if (!READ_CHATS) return;
     const lines: string[] = [];
     for (const msg of messages as WAMessage[]) {
@@ -600,5 +648,6 @@ if (!LIST_ONLY) {
   setInterval(() => void uploadHistory(), HISTORY_CHECK_MS);
   setInterval(() => void tick(), TICK_MS);
   setInterval(() => void backfill(), BACKFILL_MS);
+  setInterval(() => void flushBook(), 30_000);
 }
 void start();

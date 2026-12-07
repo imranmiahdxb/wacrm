@@ -1129,7 +1129,9 @@ function contactIdentityPatch(
   // on every inbound message from a contact with no WhatsApp profile
   // name.
   const name = identity.name || identity.waUsername
-  if (name && name !== existing.name) patch.name = name
+  // A name from his phone's address book (migration 124) is his own label
+  // ("Swapan 3207"): a WhatsApp profile name never replaces it.
+  if (name && name !== existing.name && !existing.book_named) patch.name = name
 
   if (identity.waUserId && identity.waUserId !== existing.wa_user_id) {
     patch.wa_user_id = identity.waUserId
