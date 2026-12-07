@@ -3199,5 +3199,25 @@
       "not_set_up": "이 CRM에는 아직 Google 로그인이 설정되지 않았습니다.",
       "failed": "Google 캘린더를 연결하지 못했습니다. 다시 시도하세요."
     }
+  },
+  "LinkedWhatsApp": {
+    "title": "WhatsApp",
+    "subtitle": "WhatsApp 데스크톱처럼 연결된 내 번호입니다. Meta 계정, 메시지 한도, 비용이 없습니다.",
+    "online": "연결되어 읽는 중",
+    "offline": "리더가 응답하지 않습니다",
+    "checking": "확인 중…",
+    "lastSeen": "마지막 확인 {when}",
+    "offlineHelp": "Mac이 잠자기 상태이거나 꺼져 있을 수 있습니다. 다시 켜지면 새 메시지를 바로 가져오며, 그동안 잃는 것은 없습니다(WhatsApp이 휴대폰에 보관).",
+    "howTitle": "작동 방식",
+    "how1": "휴대폰에서 주고받는 모든 메시지가 몇 초 안에 여기에 표시됩니다.",
+    "how2": "CRM에서 입력한 메시지는 Mac을 통해 내 번호로 사람처럼 천천히 보내집니다.",
+    "how3": "커버 모드는 보내기 목록에서 켰을 때만 스스로 답장합니다.",
+    "how4": "읽기만 합니다. 상태 게시, 그룹 참여, 일괄 전송은 하지 않습니다.",
+    "updateTitle": "리더 업데이트",
+    "updateDesc": "새 기능에 필요할 때 Mac의 터미널에 붙여 넣으세요. WhatsApp 연결은 유지됩니다.",
+    "copy": "복사",
+    "copied": "복사됨",
+    "showMeta": "대신 Meta WhatsApp API 사용(고급)",
+    "hideMeta": "Meta 설정 숨기기"
   }
 }

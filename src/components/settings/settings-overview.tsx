@@ -15,6 +15,7 @@ import { cn } from '@/lib/utils';
 import { SECTION_META, type SettingsSection } from './settings-sections';
 import { SettingsChip, StatusDot } from './settings-chip';
 import { ROLE_META } from './role-meta';
+import { useReaderStatus } from '@/components/hermes/use-reader-status';
 
 interface OverviewCounts {
   members: number | null;
@@ -39,6 +40,8 @@ export function SettingsOverview({
     useAuth();
   const { mode, theme } = useTheme();
   const t = useTranslations('Settings.overview');
+  const tl = useTranslations('LinkedWhatsApp');
+  const reader = useReaderStatus();
   const tRoles = useTranslations('Settings.roles');
   const tSections = useTranslations('Settings.sections');
   const tAppearance = useTranslations('Settings.appearance');
@@ -158,8 +161,12 @@ export function SettingsOverview({
   }[] = [
     {
       section: 'whatsapp',
-      loading: whatsappLoading,
-      subtitle: !whatsapp?.configured ? (
+      loading: reader.linked ? reader.online === null : whatsappLoading,
+      subtitle: reader.linked ? (
+        <>
+          <StatusDot tone={reader.online ? 'ok' : 'muted'} /> {reader.online ? tl('online') : tl('offline')}
+        </>
+      ) : !whatsapp?.configured ? (
         t('notSetup')
       ) : whatsapp.connected ? (
         <>
@@ -249,7 +256,7 @@ export function SettingsOverview({
 
       {/* Status tiles */}
       <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {tiles.map(({ section, loading, subtitle }) => {
+        {tiles.filter((x) => !(reader.linked && x.section === 'templates')).map(({ section, loading, subtitle }) => {
           const meta = SECTION_META[section];
           const Icon = meta.icon;
           return (

@@ -3199,5 +3199,25 @@
       "not_set_up": "O login do Google ainda não está configurado neste CRM.",
       "failed": "Não foi possível conectar o Google Agenda. Tente de novo."
     }
+  },
+  "LinkedWhatsApp": {
+    "title": "WhatsApp",
+    "subtitle": "Seu próprio número, vinculado como o WhatsApp Desktop. Sem conta Meta, sem limites de mensagens, sem custo.",
+    "online": "Vinculado e lendo",
+    "offline": "O leitor não está conectado",
+    "checking": "Verificando…",
+    "lastSeen": "Visto por último {when}",
+    "offlineHelp": "Seu Mac provavelmente está em repouso ou desligado. Mensagens novas são lidas assim que ele voltar; nada se perde (o WhatsApp guarda tudo no seu telefone).",
+    "howTitle": "Como funciona",
+    "how1": "Tudo que você envia e recebe no telefone aparece aqui em segundos.",
+    "how2": "Mensagens digitadas no CRM saem do seu número pelo Mac, em ritmo humano.",
+    "how3": "O modo cobertura só responde sozinho quando você ativa na lista de envio.",
+    "how4": "Só lê: nunca publica status, entra em grupos ou envia transmissões.",
+    "updateTitle": "Atualizar o leitor",
+    "updateDesc": "Quando um recurso novo precisar, cole isto no Terminal do Mac. Mantém o vínculo do WhatsApp.",
+    "copy": "Copiar",
+    "copied": "Copiado",
+    "showMeta": "Usar a API do WhatsApp da Meta (avançado)",
+    "hideMeta": "Ocultar configuração da Meta"
   }
 }

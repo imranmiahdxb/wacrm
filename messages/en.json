@@ -3199,5 +3199,25 @@
       "not_set_up": "Google sign-in isn't set up on this CRM yet.",
       "failed": "Couldn't connect Google Calendar. Try again."
     }
+  },
+  "LinkedWhatsApp": {
+    "title": "WhatsApp",
+    "subtitle": "Your own number, linked like WhatsApp Desktop. No Meta account, no message limits, nothing to pay.",
+    "online": "Linked and reading",
+    "offline": "The reader isn't checking in",
+    "checking": "Checking…",
+    "lastSeen": "Last seen {when}",
+    "offlineHelp": "Your Mac is probably asleep or off. New messages are picked up as soon as it's back; nothing is lost while it's away (WhatsApp keeps them on your phone).",
+    "howTitle": "How it works",
+    "how1": "Everything you send and receive on your phone shows up here within seconds.",
+    "how2": "Messages you type in the CRM go out from your own number through the Mac, at a human pace.",
+    "how3": "Cover mode only replies on its own when you switch it on in the Send list.",
+    "how4": "It reads; it never posts statuses, joins groups or sends broadcasts.",
+    "updateTitle": "Update the reader",
+    "updateDesc": "When a new feature needs it, paste this into Terminal on the Mac. It keeps the WhatsApp link.",
+    "copy": "Copy",
+    "copied": "Copied",
+    "showMeta": "Use Meta's WhatsApp API instead (advanced)",
+    "hideMeta": "Hide Meta setup"
   }
 }

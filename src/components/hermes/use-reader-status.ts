@@ -15,12 +15,14 @@ export interface ReaderStatus {
   online: boolean | null;
   phone: string | null;
   seenAt: string | null;
+  /** The number is linked through the reader (not Meta's API): Meta-only screens are hidden. */
+  linked: boolean;
 }
 
 export const READER_ONLINE_MS = 5 * 60_000;
 
 export function useReaderStatus(): ReaderStatus {
-  const [status, setStatus] = useState<ReaderStatus>({ online: null, phone: null, seenAt: null });
+  const [status, setStatus] = useState<ReaderStatus>({ online: null, phone: null, seenAt: null, linked: false });
   useEffect(() => {
     const supabase = createClient();
     let cancelled = false;
@@ -32,6 +34,7 @@ export function useReaderStatus(): ReaderStatus {
         online: Boolean(seenAt && Date.now() - Date.parse(seenAt) < READER_ONLINE_MS),
         phone: (data?.operator_phone as string | null) ?? null,
         seenAt,
+        linked: Boolean(data?.operator_phone || seenAt),
       });
     };
     const first = setTimeout(() => void load(), 0);
