@@ -19,7 +19,7 @@
   "Sidebar": {
     "title": "CRM Template for WhatsApp",
     "primaryNav": "Primary",
-    "dashboard": "Dashboard",
+    "dashboard": "Stats",
     "inbox": "Inbox",
     "notifications": "Notifications",
     "contacts": "Contacts",
@@ -45,11 +45,11 @@
     "owners": "Owners",
     "market": "Market",
     "send": "Send list",
-    "todo": "To-do",
+    "todo": "Today",
     "calendar": "Calendar"
   },
   "Header": {
-    "dashboard": "Dashboard",
+    "dashboard": "Stats",
     "inbox": "Inbox",
     "notifications": "Notifications",
     "contacts": "Contacts",
@@ -67,7 +67,7 @@
     "owners": "Owners",
     "market": "Market",
     "send": "Send list",
-    "todo": "To-do",
+    "todo": "Today",
     "calendar": "Calendar"
   },
   "ModeToggle": {

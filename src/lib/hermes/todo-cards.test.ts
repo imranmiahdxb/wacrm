@@ -57,3 +57,19 @@ describe('shortTitle and nextStepOf', () => {
     expect(nextStepOf('Who: x')).toBeNull();
   });
 });
+
+import { actionLine, saidLine, waLink } from './todo-cards';
+describe('today helpers', () => {
+  it('actionLine drops the name, emoji and Reply prefix', () => {
+    expect(actionLine('Reply to Tee: 🔥Ask for rent, size, photos, and availability now.', 'Tee', null)).toBe('Ask for rent, size, photos, and availability now.');
+    expect(actionLine('Chase Danielle for single row villa', 'Danielle', null)).toBe('Chase for single row villa');
+  });
+  it('saidLine explains media', () => {
+    expect(saidLine('They said: [message]')).toBe('They said: (a photo, file or voice note: open the chat)');
+    expect(saidLine(null)).toBeNull();
+  });
+  it('waLink prefills the draft', () => {
+    expect(waLink('+971 50 123 4567', 'Hi there')).toBe('https://wa.me/971501234567?text=Hi%20there');
+    expect(waLink('123', 'x')).toBeNull();
+  });
+});

@@ -37,3 +37,16 @@ describe('knowHowText', () => {
     expect(t).toContain('Never chase on Fridays');
   });
 });
+
+import { heAsked } from './lead-intel';
+describe('heAsked', () => {
+  const chat = [
+    { sender_type: 'agent', content_text: 'Hi Sam, do you have any single row in Costa Brava? Single row is a must' },
+    { sender_type: 'customer', content_text: 'Hi Imran, I have 2 bed unit in tower B' },
+  ];
+  it('true only for his own words', () => {
+    expect(heAsked('do you have any single row in Costa Brava?', chat)).toBe(true);
+    expect(heAsked('Hi Imran, I have 2 bed unit in tower B', chat)).toBe(false);
+    expect(heAsked(null, chat)).toBe(false);
+  });
+});

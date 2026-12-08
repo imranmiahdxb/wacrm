@@ -136,3 +136,24 @@ export function buildCards(tasks: TodoTask[], now: number, tz: string): TodoCard
       (a.dueAt ? Date.parse(a.dueAt) : Infinity) - (b.dueAt ? Date.parse(b.dueAt) : Infinity),
   );
 }
+
+/** Pure: the job, said plainly (no name repeated, no fire emoji, no "Reply to X:" prefix). */
+export function actionLine(title: string, name: string | null, phone: string | null): string {
+  let t = shortTitle(title, name, phone).replace(/🔥\s*/gu, '').replace(/^Reply\s*:\s*/i, '').trim();
+  t = t.replace(/\s{2,}/g, ' ');
+  return t ? t.charAt(0).toUpperCase() + t.slice(1) : title;
+}
+
+/** Pure: what they last said, readable even when it was a photo or voice note. */
+export function saidLine(reason: string | null | undefined): string | null {
+  if (!reason) return null;
+  return reason.replace(/\[(message|photo|image|video|document|file|audio|sticker)\]/gi, (_, k: string) =>
+    k.toLowerCase() === 'message' ? '(a photo, file or voice note: open the chat)' : `(a ${k.toLowerCase()})`);
+}
+
+/** Pure: open their WhatsApp chat, with Hermes's draft typed in when there is one. */
+export function waLink(phone: string | null | undefined, draft?: string | null): string | null {
+  const digits = (phone ?? '').replace(/\D/g, '');
+  if (digits.length < 8) return null;
+  return `https://wa.me/${digits}${draft ? `?text=${encodeURIComponent(draft)}` : ''}`;
+}
