@@ -6,8 +6,9 @@ describe('backfillProgress', () => {
     expect(backfillProgress(null, 'A', 0)).toEqual({ stalls: 0, done: false });
     expect(backfillProgress('A', 'B', 1)).toEqual({ stalls: 0, done: false });
   });
-  it('is done after two requests that bring nothing older', () => {
+  it('is done after three requests that bring nothing older', () => {
     expect(backfillProgress('A', 'A', 0)).toEqual({ stalls: 1, done: false });
-    expect(backfillProgress('A', 'A', 1)).toEqual({ stalls: 2, done: true });
+    expect(backfillProgress('A', 'A', 1)).toEqual({ stalls: 2, done: false });
+    expect(backfillProgress('A', 'A', 2)).toEqual({ stalls: 3, done: true });
   });
 });

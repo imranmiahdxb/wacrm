@@ -22,16 +22,16 @@ export interface BackfillTarget {
   count: number;
 }
 
-/** Pure: after a request, did the chat move back in time? Two requests without progress = done. */
+/** Pure: after a request, did the chat move back in time? Three requests without progress = done. */
 export function backfillProgress(lastOldest: string | null, oldestNow: string, stalls: number): { stalls: number; done: boolean } {
-  if (lastOldest && lastOldest === oldestNow) return { stalls: stalls + 1, done: stalls + 1 >= 2 };
+  if (lastOldest && lastOldest === oldestNow) return { stalls: stalls + 1, done: stalls + 1 >= 3 };
   return { stalls: 0, done: false };
 }
 
 export async function nextBackfillTarget(db: SupabaseClient, accountId: string, now = new Date()): Promise<BackfillTarget | null> {
   const { data: s } = await db.from('assistant_settings').select('backfill_enabled').eq('account_id', accountId).maybeSingle();
   if (!s?.backfill_enabled) return null;
-  const notRecent = new Date(now.getTime() - 3 * 60_000).toISOString(); // give the last request time to land
+  const notRecent = new Date(now.getTime() - 10 * 60_000).toISOString(); // give the phone time to answer and the upload to land
 
   for (const type of ORDER) {
     let q = db.from('conversations')

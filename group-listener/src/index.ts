@@ -377,7 +377,11 @@ async function backfill(): Promise<void> {
     );
     if (!target) return;
     await sleep(between(2_000, 15_000)); // not on the minute, like a person scrolling
-    await historyFetch(Math.min(target.count, 50), { remoteJid: `${target.chat_phone}@s.whatsapp.net`, id: target.oldest_id, fromMe: target.oldest_from_me }, target.oldest_ts * 1000);
+    // Most chats are now keyed by LID: ask about the chat the way the phone knows it.
+    const pn = `${target.chat_phone}@s.whatsapp.net`;
+    const lid = lidForPn ? await lidForPn(pn).catch(() => null) : null;
+    await historyFetch(Math.min(target.count, 50), { remoteJid: lid ?? pn, id: target.oldest_id, fromMe: target.oldest_from_me }, target.oldest_ts * 1000);
+    console.log(`[reader] asked the phone for older messages (${lid ? 'lid' : 'pn'} chat)`);
     backfillCount++;
   } catch (err) {
     console.error('[reader] history request failed:', (err as Error).message);
@@ -386,8 +390,12 @@ async function backfill(): Promise<void> {
 
 // Saved contact names (his phone's address book, which WhatsApp shares with linked devices),
 // sent to the CRM so chats show his names, not bare numbers. Read-only: nothing is sent to anyone.
-const BOOK_MARKER = 'contacts-synced.txt';
+const BOOK_MARKER = 'contacts-synced-v2.txt'; // v2: also names on the new LID-addressed contacts
 const book = new Map<string, string>();
+const bookByLid = new Map<string, string>(); // saved names whose phone number we still have to look up
+// Chats are now addressed by LID (WhatsApp's private ids) as well as by phone number.
+let lidForPn: ((pn: string) => Promise<string | null>) | null = null;
+let pnForLid: ((lid: string) => Promise<string | null>) | null = null;
 let bookResync: (() => Promise<void>) | null = null;
 
 /** Pure: a saved name and phone from a Baileys contact, or null (push names are not his names). */
@@ -399,14 +407,27 @@ export function savedContact(c: { id?: string | null; name?: string | null; phon
   return phone.length >= 8 ? { phone, name: name.slice(0, 120) } : null;
 }
 
-function noteContacts(list: Array<{ id?: string | null; name?: string | null; phoneNumber?: string | null }>): void {
+function noteContacts(list: Array<{ id?: string | null; name?: string | null; phoneNumber?: string | null; lid?: string | null }>): void {
   for (const c of list) {
     const s = savedContact(c);
     if (s) book.set(s.phone, s.name);
+    else if ((c.name ?? '').trim()) {
+      const lid = [c.id, c.lid].find((j) => typeof j === 'string' && j.endsWith('@lid'));
+      if (lid) bookByLid.set(lid, (c.name as string).trim().slice(0, 120));
+    }
   }
 }
 
 async function flushBook(): Promise<void> {
+  // Saved names on LID contacts: find their phone number first.
+  if (bookByLid.size && pnForLid) {
+    for (const [lid, name] of [...bookByLid]) {
+      const pn = await pnForLid(lid).catch(() => null);
+      const phone = pn ? pn.split('@')[0].split(':')[0].replace(/\D/g, '') : '';
+      if (phone.length >= 8) book.set(phone, name);
+      if (pn !== null || phone) bookByLid.delete(lid);
+    }
+  }
   if (!book.size) return;
   const all = [...book.entries()].map(([phone, name]) => ({ phone, name }));
   for (let i = 0; i < all.length; i += 500) {
@@ -506,6 +527,9 @@ async function start(): Promise<void> {
   mediaReupload = sock.updateMediaMessage.bind(sock);
   historyFetch = sock.fetchMessageHistory.bind(sock) as typeof historyFetch;
   bookResync = () => sock.resyncAppState(['critical_unblock_low'], true);
+  const lids = (sock as unknown as { signalRepository?: { lidMapping?: { getLIDForPN(pn: string): Promise<string | null>; getPNForLID(lid: string): Promise<string | null> } } }).signalRepository?.lidMapping;
+  lidForPn = lids ? (pn) => lids.getLIDForPN(pn) : null;
+  pnForLid = lids ? (lid) => lids.getPNForLID(lid) : null;
   sock.ev.on('contacts.upsert', (list) => noteContacts(list));
   sock.ev.on('contacts.update', (list) => noteContacts(list));
 
