@@ -238,7 +238,7 @@ export function briefText(b: BriefData): string {
   return lines.join('\n');
 }
 
-export async function sendBrief(db: SupabaseClient, accountId: string, kind: 'morning' | 'evening', timezone: string, now = new Date()): Promise<void> {
+export async function sendBrief(db: SupabaseClient, accountId: string, kind: 'morning' | 'evening', timezone: string, now = new Date(), extra: string[] = []): Promise<void> {
   const day = new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
   const start = localToUtcIso(day, '00:00', timezone);
   const end = new Date(Date.parse(start) + 86400_000).toISOString();
@@ -263,8 +263,12 @@ export async function sendBrief(db: SupabaseClient, accountId: string, kind: 'mo
     openCount: rows.length,
     tomorrowViewings: (tomorrow ?? []).length,
   };
-  const text = briefText(b);
+  const text = [briefText(b), ...extra].join('\n');
+  await deliverNote(db, accountId, kind === 'morning' ? '☀️ Morning brief' : '🌙 Evening wrap', text, now);
+}
 
+/** A note to him: the CRM bell, and his WhatsApp "Message yourself" chat. */
+export async function deliverNote(db: SupabaseClient, accountId: string, title: string, text: string, now = new Date()): Promise<void> {
   const [{ data: s }, { data: acct }] = await Promise.all([
     db.from('assistant_settings').select('operator_phone').eq('account_id', accountId).maybeSingle(),
     db.from('accounts').select('owner_user_id').eq('id', accountId).maybeSingle(),
@@ -272,7 +276,7 @@ export async function sendBrief(db: SupabaseClient, accountId: string, kind: 'mo
   if (acct?.owner_user_id) {
     await db.from('notifications').insert({
       account_id: accountId, user_id: acct.owner_user_id, type: 'brief',
-      title: kind === 'morning' ? '☀️ Morning brief' : '🌙 Evening wrap', body: text.split('\n').slice(1).join('\n').slice(0, 1000),
+      title, body: text.split('\n').slice(1).join('\n').slice(0, 1000),
     }).then(({ error }) => error && console.error('[autopilot] brief bell:', error.message));
   }
   const own = String(s?.operator_phone ?? '').replace(/\D/g, '');

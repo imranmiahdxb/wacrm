@@ -15,6 +15,7 @@ import { createClient } from '@/lib/supabase/client';
 import { Button } from '@/components/ui/button';
 import { AlarmClock, CalendarClock, CalendarPlus, Check, CheckCheck, HelpCircle, Loader2, ListTodo, MessageCircle, MessagesSquare, Phone, RotateCcw } from 'lucide-react';
 import { DealCheck } from '@/components/hermes/deal-check';
+import { loadFocusDeals, rankJobs, TODAYS, type FocusDeal } from '@/lib/hermes/focus';
 import { TypePicker } from '@/components/hermes/type-picker';
 import { buildCards, shortTitle, taskAttention, type Attention, type TodoCard, type TodoTask } from '@/lib/hermes/todo-cards';
 
@@ -64,6 +65,15 @@ export default function TodoPage() {
   }, [load]);
 
   const cards = useMemo(() => buildCards(tasks, now, tz), [tasks, now, tz]);
+  const [deals, setDeals] = useState<Map<string, FocusDeal>>(new Map());
+  useEffect(() => {
+    void loadFocusDeals(supabase).then(setDeals).catch(() => null);
+  }, [supabase, tasks]);
+  // Today's 5: due now, best first by money and urgency.
+  const top5 = useMemo(
+    () => rankJobs(tasks.filter((x) => !x.due_at || Date.parse(x.due_at) <= now + 2 * 60_000), deals, now).slice(0, TODAYS),
+    [tasks, deals, now],
+  );
 
   const feedPath = token ? `/api/hermes/calendar/${token}.ics` : null;
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
@@ -125,6 +135,24 @@ export default function TodoPage() {
         <h1 className="text-xl font-semibold">{t('title')}</h1>
         <p className="text-sm text-muted-foreground">{t('subtitle')}</p>
       </div>
+
+      {top5.length > 0 && (
+        <div className="rounded-xl border border-primary/30 bg-primary/5 p-4">
+          <div className="mb-2 font-semibold">{t('todays5')}</div>
+          <ol className="space-y-2">
+            {top5.map((task, i) => (
+              <li key={task.id} className="flex items-center gap-3">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">{i + 1}</span>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-sm font-medium">{task.contact?.name || task.contact?.phone || ''}{task.contact ? ' · ' : ''}{task.title}</div>
+                  {task.reason && <div className="truncate text-xs text-muted-foreground">{task.reason}</div>}
+                </div>
+                <Button size="sm" variant="outline" className="h-7 shrink-0" disabled={busy === task.id} onClick={() => void done(task)}>{t('done')}</Button>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
 
       <div className="space-y-2 rounded-md border p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">

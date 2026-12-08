@@ -3136,7 +3136,8 @@
     "nextStep": "Next step:",
     "openChat": "Open chat",
     "whatsapp": "WhatsApp",
-    "allDone": "All done"
+    "allDone": "All done",
+    "todays5": "Today's 5: start here"
   },
   "ClientNotes": {
     "title": "AI notes",
@@ -3317,6 +3318,16 @@
     "daySummary": "{jobs} jobs · {viewings} viewings",
     "dayEmpty": "Nothing booked.",
     "allDay": "All day",
-    "fullCrm": "Full CRM"
+    "fullCrm": "Full CRM",
+    "todays5": "Today's 5 · {count} left",
+    "fiveDone": "Today's 5 done 🎉",
+    "fiveDoneDesc": "{count} more waiting. Take five more when you're ready.",
+    "nextFive": "Next 5",
+    "thisMonth": "This month",
+    "targetIs": "Target {target}",
+    "setTarget": "Set monthly target",
+    "targetPlaceholder": "Commission target, e.g. 60000",
+    "weekLine": "This week: {viewings} viewings · {offers} offers · {won} won",
+    "openComm": "{amount} in open deals"
   }
 }

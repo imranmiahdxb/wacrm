@@ -3136,7 +3136,8 @@
     "nextStep": "다음 단계:",
     "openChat": "채팅 열기",
     "whatsapp": "WhatsApp",
-    "allDone": "모두 완료"
+    "allDone": "모두 완료",
+    "todays5": "오늘의 5개: 여기서 시작"
   },
   "ClientNotes": {
     "title": "AI 메모",
@@ -3317,6 +3318,16 @@
     "daySummary": "할 일 {jobs}개 · 뷰잉 {viewings}개",
     "dayEmpty": "예정된 일이 없습니다.",
     "allDay": "종일",
-    "fullCrm": "전체 CRM"
+    "fullCrm": "전체 CRM",
+    "todays5": "오늘의 5개 · {count}개 남음",
+    "fiveDone": "오늘의 5개 완료 🎉",
+    "fiveDoneDesc": "{count}개가 더 있습니다. 준비되면 5개 더.",
+    "nextFive": "다음 5개",
+    "thisMonth": "이번 달",
+    "targetIs": "목표 {target}",
+    "setTarget": "월 목표 설정",
+    "targetPlaceholder": "커미션 목표, 예: 60000",
+    "weekLine": "이번 주: 뷰잉 {viewings} · 오퍼 {offers} · 성사 {won}",
+    "openComm": "진행 중 {amount}"
   }
 }

@@ -16,10 +16,11 @@ import { toast } from "sonner";
 import { CalendarClock, Check, ChevronUp, Clock, Flame, MessageCircle, Phone, RefreshCw, SkipForward, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { shortTitle, taskAttention, wantsOf, type Attention, type TodoTask } from "@/lib/hermes/todo-cards";
+import { loadFocusDeals, rankJobs, TODAYS, type FocusDeal } from "@/lib/hermes/focus";
 import { DealCheck } from "@/components/hermes/deal-check";
 import { TypePicker } from "@/components/hermes/type-picker";
 
-type Task = TodoTask & { viewing_key?: string | null };
+type Task = TodoTask & { viewing_key?: string | null; plan_key?: string | null };
 interface Msg { id: string; sender_type: string; content_text: string | null }
 type Swipe = "right" | "left" | "up";
 
@@ -66,6 +67,9 @@ export default function PhonePage() {
   const [now, setNow] = useState(0);
   const [loading, setLoading] = useState(true);
   const [showAll, setShowAll] = useState(false);
+  const [deals, setDeals] = useState<Map<string, FocusDeal>>(new Map());
+  const [batch, setBatch] = useState(1); // how many sets of five he's asked for today
+  const [doneHere, setDoneHere] = useState(0);
   const [skipped, setSkipped] = useState<string[]>([]); // kept for now: to the back of the deck
   const [gone, setGone] = useState<string[]>([]); // swiped away, waiting for the server
   const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
@@ -79,13 +83,14 @@ export default function PhonePage() {
     const [{ data }, { data: s }] = await Promise.all([
       supabase
         .from("tasks")
-        .select("id, title, reason, draft_message, due_at, priority, type, source, contact_id, deal_id, viewing_key, contact:contacts(id, name, phone, contact_type, temperature, ai_summary, lead_info, conversations(id))")
+        .select("id, title, reason, draft_message, due_at, priority, type, source, contact_id, deal_id, viewing_key, plan_key, contact:contacts(id, name, phone, contact_type, temperature, ai_summary, lead_info, conversations(id))")
         .eq("status", "open")
         .order("due_at", { ascending: true, nullsFirst: false })
         .limit(500),
       supabase.from("assistant_settings").select("timezone").maybeSingle(),
     ]);
     setTasks((data ?? []) as unknown as Task[]);
+    setDeals(await loadFocusDeals(supabase).catch(() => new Map()));
     setGone([]);
     if (s?.timezone) setTz(s.timezone as string);
     setNow(Date.now());
@@ -111,16 +116,15 @@ export default function PhonePage() {
     };
   }, [supabase, load]);
 
-  // The deck: needs-you, overdue and today first (everything if he asks), kept-for-now ones at the back.
-  const deck = useMemo(() => {
-    const ranked = tasks
-      .filter((x) => !gone.includes(x.id))
-      .map((x) => ({ task: x, att: taskAttention(x, now, tz) }))
-      // Only what's due now: a job pushed back an hour (or due later today) waits until its time comes.
-      .filter((x) => showAll || dueNow(x.task, now))
-      .sort((a, b) => RANK[a.att] - RANK[b.att] || Date.parse(a.task.due_at ?? "9999-01-01") - Date.parse(b.task.due_at ?? "9999-01-01"));
-    return [...ranked.filter((x) => !skipped.includes(x.task.id)), ...ranked.filter((x) => skipped.includes(x.task.id))];
-  }, [tasks, gone, skipped, now, tz, showAll]);
+  // The deck: what's due now, best first (money, urgency), five at a time.
+  const ranked = useMemo(() => {
+    const due = tasks.filter((x) => !gone.includes(x.id) && (showAll || dueNow(x, now)));
+    const order = rankJobs(due, deals, now);
+    return [...order.filter((x) => !skipped.includes(x.id)), ...order.filter((x) => skipped.includes(x.id))];
+  }, [tasks, gone, skipped, now, showAll, deals]);
+  const allowed = Math.max(0, batch * TODAYS - doneHere);
+  const deck = useMemo(() => ranked.slice(0, allowed).map((task) => ({ task, att: taskAttention(task, now, tz) })), [ranked, allowed, now, tz]);
+  const waitingCount = ranked.length - deck.length;
   const laterCount = useMemo(() => tasks.filter((x) => !gone.includes(x.id) && !dueNow(x, now)).length, [tasks, gone, now]);
 
   // Keep "now" moving, so jobs pushed back an hour come back on their own.
@@ -197,7 +201,7 @@ export default function PhonePage() {
       if (!res?.ok) {
         setGone((g) => g.filter((x) => x !== task.id));
         toast.error(t("failed"));
-      }
+      } else setDoneHere((n) => n + 1);
       return;
     }
     const ok = await post(task.id, dir === "right" ? { action: "done" } : { action: "snooze", hours: 1 });
@@ -206,6 +210,7 @@ export default function PhonePage() {
       toast.error(t("failed"));
       return;
     }
+    setDoneHere((n) => n + 1);
     toast(dir === "right" ? t("doneMsg") : t("snoozed"), {
       action: { label: t("undo"), onClick: () => void post(task.id, { action: "reopen", due_at: task.due_at }).then(() => load()) },
     });
@@ -274,7 +279,7 @@ export default function PhonePage() {
     <div className="flex h-full select-none flex-col" style={{ paddingTop: "env(safe-area-inset-top)" }}>
       <div className="flex items-center gap-2 px-4 py-3">
         <span className="text-base font-semibold">Hermes</span>
-        <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">{t("left", { count: deck.length })}</span>
+        <span className="rounded-full bg-primary/15 px-2 py-0.5 text-xs font-medium text-primary">{t("todays5", { count: deck.length })}</span>
         <a href="/dashboard?desktop=1" className="ml-auto rounded-full border px-3 py-1 text-xs font-medium text-muted-foreground active:bg-muted">{t("fullCrm")}</a>
         <button type="button" aria-label={t("refresh")} className="rounded-full p-2 active:bg-muted" onClick={() => void load()}>
           <RefreshCw className="h-5 w-5" />
@@ -285,9 +290,12 @@ export default function PhonePage() {
         {!top ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
             <Check className="h-14 w-14 text-primary" />
-            <p className="text-xl font-semibold">{t("allClear")}</p>
-            <p className="text-sm text-muted-foreground">{t("allClearDesc")}</p>
-            {!showAll && laterCount > 0 && (
+            <p className="text-xl font-semibold">{waitingCount > 0 ? t("fiveDone") : t("allClear")}</p>
+            <p className="text-sm text-muted-foreground">{waitingCount > 0 ? t("fiveDoneDesc", { count: waitingCount }) : t("allClearDesc")}</p>
+            {waitingCount > 0 && (
+              <button type="button" className="mt-2 rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground" onClick={() => setBatch((b) => b + 1)}>{t("nextFive")}</button>
+            )}
+            {!showAll && waitingCount === 0 && laterCount > 0 && (
               <button type="button" className="mt-2 rounded-full border px-4 py-2 text-sm" onClick={() => setShowAll(true)}>{t("showUpcoming", { count: laterCount })}</button>
             )}
           </div>

@@ -3136,7 +3136,8 @@
     "nextStep": "Próximo passo:",
     "openChat": "Abrir conversa",
     "whatsapp": "WhatsApp",
-    "allDone": "Tudo feito"
+    "allDone": "Tudo feito",
+    "todays5": "As 5 de hoje: comece aqui"
   },
   "ClientNotes": {
     "title": "Notas da IA",
@@ -3317,6 +3318,16 @@
     "daySummary": "{jobs} tarefas · {viewings} visitas",
     "dayEmpty": "Nada marcado.",
     "allDay": "Dia inteiro",
-    "fullCrm": "CRM completo"
+    "fullCrm": "CRM completo",
+    "todays5": "As 5 de hoje · faltam {count}",
+    "fiveDone": "5 de hoje feitas 🎉",
+    "fiveDoneDesc": "Mais {count} à espera. Pegue mais cinco quando quiser.",
+    "nextFive": "Próximas 5",
+    "thisMonth": "Este mês",
+    "targetIs": "Meta {target}",
+    "setTarget": "Definir meta mensal",
+    "targetPlaceholder": "Meta de comissão, ex. 60000",
+    "weekLine": "Esta semana: {viewings} visitas · {offers} ofertas · {won} fechados",
+    "openComm": "{amount} em negócios abertos"
   }
 }

@@ -9,7 +9,9 @@
 // ============================================================
 
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { chaseStuckDeals, rematchAll, sendBrief } from './autopilot';
+import { chaseStuckDeals, deliverNote, rematchAll, sendBrief } from './autopilot';
+import { expireStaleJobs } from './focus';
+import { loadScore, monthLine, weekPlanText } from './scoreboard';
 import { autoSortContact } from './auto-sort';
 import { refreshClientSummary } from './client-summary';
 import { PIPELINE_TYPES } from './cover';
@@ -149,14 +151,30 @@ export async function runTick(db: SupabaseClient, accountId: string, now = new D
     await db.from('assistant_settings').update({ last_sweep_on: today }).eq('account_id', accountId);
     sweep = await runFollowupSweep(db, accountId, operatorName, timezone, now);
     // Deals sitting too long at a stage get a chase, then the morning brief goes out.
+    // Jobs nobody touched for days go, so the list never grows on its own.
+    const expired = await expireStaleJobs(db, accountId, now).catch((e) => {
+      console.error('[tick] expiry failed:', e);
+      return 0;
+    });
     await rematchAll(db, accountId).catch((e) => console.error('[tick] matching failed:', e));
     await chaseStuckDeals(db, accountId, now).catch((e) => console.error('[tick] stuck deals failed:', e));
-    if (s?.brief_enabled !== false) await sendBrief(db, accountId, 'morning', timezone, now).catch((e) => console.error('[tick] brief failed:', e));
+    if (s?.brief_enabled !== false) {
+      const score = await loadScore(db, accountId, timezone, now).catch(() => null);
+      const extra = [score ? monthLine(score) : null, expired ? `🧹 Cleared ${expired} old job${expired > 1 ? 's' : ''} nobody touched` : null].filter(Boolean) as string[];
+      await sendBrief(db, accountId, 'morning', timezone, now, extra).catch((e) => console.error('[tick] brief failed:', e));
+    }
   }
   // Evening wrap, once, from 7pm his time.
   if (s?.brief_enabled !== false && s?.last_wrap_on !== today && localMinutes(now, timezone) >= 19 * 60) {
     await db.from('assistant_settings').update({ last_wrap_on: today }).eq('account_id', accountId);
-    await sendBrief(db, accountId, 'evening', timezone, now).catch((e) => console.error('[tick] wrap failed:', e));
+    // Sunday evening: the week's score and plan instead of the daily wrap.
+    const sunday = new Intl.DateTimeFormat('en-GB', { timeZone: timezone, weekday: 'short' }).format(now) === 'Sun';
+    if (sunday) {
+      const score = await loadScore(db, accountId, timezone, now).catch(() => null);
+      if (score) await deliverNote(db, accountId, '🗓️ Your week', weekPlanText(score), now).catch((e) => console.error('[tick] week plan failed:', e));
+    } else {
+      await sendBrief(db, accountId, 'evening', timezone, now).catch((e) => console.error('[tick] wrap failed:', e));
+    }
   }
 
   // Google Calendar: never let a calendar problem stop the rest.

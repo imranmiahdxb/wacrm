@@ -13,6 +13,7 @@ import { toast } from "sonner";
 import { CalendarClock, Check, Flame, MessageCircle, Phone } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { shortTitle } from "@/lib/hermes/todo-cards";
+import { ScoreboardCard } from "../../scoreboard-card";
 
 interface Task {
   id: string;
@@ -120,6 +121,7 @@ export default function TodayPage() {
           ))}
         </div>
         <p className="mt-2 text-sm text-muted-foreground">{t("daySummary", { jobs: tasks.length, viewings })}</p>
+        {offset === 0 && <div className="mt-3"><ScoreboardCard /></div>}
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">
