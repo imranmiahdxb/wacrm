@@ -92,6 +92,8 @@ export interface LeadInfo {
   listings: ListingSignal[];
   /** Why he should reply now, when they're ready to act and waiting on him. */
   hot: string | null;
+  /** He asked this person (an agent) for a unit he doesn't have: chase them, it's not a client deal. */
+  sourcing: { wanted: string; for_client: string | null } | null;
 }
 
 export function buildLeadPrompt(operatorName: string, todayLine: string, corrections: string[] = []): string {
@@ -110,8 +112,9 @@ Return ONLY JSON, no markdown:
  "other":"anything else they need (pets, parking, view, floor)" or null,
  "wants_other_options":true if they asked about or are open to other properties than the one they enquired about,
  "viewings":[{"date":"YYYY-MM-DD","time":"HH:mm" or null,"place":"building and unit, or what is being viewed","status":"proposed"|"confirmed"|"cancelled"|"done"}],
- "deal":{"kind":"rent"|"sale","side":"landlord"|"tenant"|"buyer"|"seller","unit":"building and unit" or null,"stage":"enquiry"|"viewing"|"offer"|"agreed"|"paperwork"|"won"|"lost","value_aed":number or null,"confidence":0-1 how sure you are of the stage} or null,
+ "deal":{"kind":"rent"|"sale","side":"landlord"|"tenant"|"buyer"|"seller","unit":"building and unit" or null,"stage":"listing"|"enquiry"|"viewing"|"offer"|"agreed"|"paperwork"|"won"|"lost","value_aed":number or null,"confidence":0-1 how sure you are of the stage} or null,
  "hot":"one short line, max 12 words, on why ${operatorName} should reply right now" or null,
+ "sourcing":{"wanted":"the unit or kind of unit ${operatorName} asked them for, e.g. 'Costa Brava single row villa'","for_client":"the client it is for, if named" or null} or null,
  "listings":[{"building":"...","unit_no":"...","beds":number or null (0 = studio),"size_sqft":number or null,"rent_aed":yearly number or null,"price_aed":number or null,"furnished":true|false|null,"cheques":number or null,"available_from":"YYYY-MM-DD" or null,"status":"available"|"let"|"sold"}]}
 
 Viewings: "place" is the building and unit number (e.g. "Burj Crown 2304"); if the unit isn't named in the chat, use the building or the listing they enquired about. Never write "this unit" or "the place".
@@ -119,8 +122,10 @@ List every viewing discussed, latest state only, one entry per viewing (if a vie
 Hot: only when THEIR latest messages show they are ready to act now and are waiting on ${operatorName}: they want to view today or tomorrow or confirm a viewing time, make or ask about an offer, say they'll take it or are ready to sign, ask for the contract, Ejari, deposit, payment or cheque details, have a firm budget and a move-in within about two weeks and ask what's available, an owner is ready to list or hand over keys, or they say they're about to go with another agent. null for thanks/ok, browsing, friends or colleagues chatting, or anything ${operatorName} has already answered.
 Deal: only when this chat is a real piece of business ${operatorName} is working on (renting out or renting, buying or selling a property). Stage: "enquiry" = asked about it; "viewing" = viewing booked or done; "offer" = an offer or price being negotiated; "agreed" = terms agreed; "paperwork" = contract, Ejari, deposit, MOU/Form F, cheques being collected; "won" = moved in, keys handed over, or transfer done; "lost" = they went elsewhere, it's no longer available, or they're not interested. value_aed = the yearly rent or the price agreed or asked. null when the chat isn't a deal (e.g. friends, admin, a colleague chatting).
 Offer vs budget: "offer" ONLY when a specific figure is put forward for a specific unit to be accepted or negotiated ("tenant offers 250k for 1601", "can the owner do 240k?"). A budget or price range for a search is NOT an offer, it is "enquiry" (or "viewing" if viewings are booked): "my budget is 85k", "looking for something around 80-90k", "find me a 1BR up to 85k". If the other side accepted the offer ("owner accepted 260k", "deal at 260", "ok we go ahead"), the stage is "agreed", not "offer". value_aed for an enquiry is their budget.
-Stages after an offer: "agreed" = the owner/landlord accepted price and terms (cheques, start date). "paperwork" ONLY when the contract, Ejari, MOU or Form F is actually being drafted, sent or signed, or cheques/deposit are being collected. "lost" ONLY when they stopped (not looking any more, went with another agent, renewed where they are). If their offer was rejected or the unit went to someone else but they are still looking, the stage is "enquiry" again: they are still a lead and need another unit. A rejected offer followed by a higher one is still "offer" at the new figure. value_aed = the offered or agreed annual rent (or price), not their budget, once there is an offer. unit: always give building and unit number if they appear anywhere in the chat.
+Listing: "listing" is for an owner/landlord/seller (side "landlord"/"seller") who wants to list their unit with ${operatorName} or has a listing appointment, valuation or visit to see their unit, with no tenant or buyer offer yet. A visit to the owner's unit to list it is not a tenant viewing. Once a tenant/buyer is offering on it, use the stage of that deal.
+Stages after an offer: "agreed" = the owner/landlord accepted price and terms (cheques, start date). "paperwork" ONLY when the contract, Ejari, MOU or Form F is actually being drafted, sent or signed, or cheques/deposit are being collected. "lost" ONLY when they stopped (not looking any more, went with another agent, renewed where they are). If their offer was rejected or the unit went to someone else but they are still looking, the stage is "enquiry" again: they are still a lead and need another unit. A rejected offer followed by a higher one is still "offer" at the new figure. When this person is the landlord or owner (side "landlord"/"seller"), the offers in the chat are tenants' or buyers' offers on THEIR unit: one they turn down does not make them a lead, and "65k rejected, 70k on 2 cheques accepted" is "agreed" at 70000. value_aed = the offered or agreed annual rent (or price), not their budget, once there is an offer. unit: always give building and unit number if they appear anywhere in the chat.
 confidence: 0.9+ when the chat says it plainly; under 0.8 when you are inferring (unclear who accepted, figures that could be a budget or an offer, a deal mentioned in passing).
+Sourcing: when ${operatorName} is the one asking THIS person (usually another agent) for a unit or stock he doesn't have ("do you have anything in Costa Brava?", "any 2BR in Forte available?"), fill "sourcing", and "deal" is null: this person is a supplier, not his client, and their unit isn't his client's offer. Their reply with units still goes in "listings". If they are the one asking him for a unit for their own client, that is a normal lead and sourcing is null.
 Listings: only specific units with a building AND a unit number that someone shared (an owner offering their unit, an agent sending one, or ${operatorName} sending options). Prices in AED as plain numbers (130k = 130000).
 Only what the chat says. Never invent numbers, names, dates or units. Use [] and null when unknown.${corrections.length ? `\n\n${operatorName} has corrected where you filed deals before. Learn from it (same kind of chat, same answer):\n${corrections.join('\n')}` : ''}`;
 }
@@ -128,6 +133,15 @@ Only what the chat says. Never invent numbers, names, dates or units. Use [] and
 const STATUSES = new Set(['proposed', 'confirmed', 'cancelled', 'done']);
 const str = (v: unknown, max = 200) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
 const list = (v: unknown) => (Array.isArray(v) ? v.map((x) => str(x, 80)).filter((x): x is string => Boolean(x)).slice(0, 10) : []);
+
+export function parseSourcing(raw: unknown): LeadInfo['sourcing'] {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  const wanted = typeof r.wanted === 'string' ? r.wanted.trim().slice(0, 120) : '';
+  if (!wanted) return null;
+  const forClient = typeof r.for_client === 'string' && r.for_client.trim() ? r.for_client.trim().slice(0, 60) : null;
+  return { wanted, for_client: forClient };
+}
 
 export function parseLeadInfo(raw: string, links: PortalLink[]): LeadInfo | null {
   const m = raw.match(/\{[\s\S]*\}/);
@@ -161,6 +175,7 @@ export function parseLeadInfo(raw: string, links: PortalLink[]): LeadInfo | null
     portal_links: links,
     deal: parseDeal(j.deal),
     listings: parseListings(j.listings),
+    sourcing: parseSourcing(j.sourcing),
     hot: str(j.hot, 120),
   };
 }
@@ -337,9 +352,10 @@ export async function analyzeLead(
     // File it: the deal and its stage, units shared, and what they're looking for.
     const type = (contact?.contact_type as string | null) ?? null;
     if (type !== 'other') {
-      if (info.deal) await fileDeal(db, accountId, contactId, conversationId, who, info.deal).catch((e) => console.error('[hermes/lead] deal:', e));
+      if (info.sourcing) await chaseSource(db, accountId, contactId, who, info.sourcing, type).catch((e) => console.error('[hermes/lead] sourcing:', e));
+      if (info.deal && !info.sourcing) await fileDeal(db, accountId, contactId, conversationId, who, info.deal).catch((e) => console.error('[hermes/lead] deal:', e));
       if (info.listings.length) await fileListings(db, accountId, contactId, type, who, info.listings).catch((e) => console.error('[hermes/lead] listings:', e));
-      if (type !== 'agent') {
+      if (type !== 'agent' && !info.sourcing) {
         await fileRequirement(db, accountId, contactId, {
           purpose: info.purpose === 'buy' ? 'buy' : info.purpose === 'rent' ? 'rent' : null,
           areas: info.areas, buildings: info.buildings, bedrooms: info.bedrooms, budget: info.budget, move_in: info.move_in, other: info.other,
@@ -382,4 +398,29 @@ export async function analyzeLead(
 export async function flagLeadCheck(db: SupabaseClient, accountId: string, contactId: string, text: string | null): Promise<void> {
   if (!text || !mightMatter(text)) return;
   await db.from('contacts').update({ lead_check_needed: true }).eq('account_id', accountId).eq('id', contactId);
+}
+
+/**
+ * He asked an agent for a unit he doesn't have. Mark them as an agent (unless he typed them),
+ * drop any client deal Hermes opened for them by mistake, and give him one job to chase them.
+ */
+export async function chaseSource(db: SupabaseClient, accountId: string, contactId: string, who: string, src: NonNullable<LeadInfo['sourcing']>, type: string | null): Promise<void> {
+  if (!type) await db.from('contacts').update({ contact_type: 'agent' }).eq('account_id', accountId).eq('id', contactId).is('contact_type', null);
+  // A deal Hermes opened on its own for this chat (never one he moved or edited) goes.
+  const { data: wrong } = await db.from('deals').select('id').eq('account_id', accountId).eq('contact_id', contactId).eq('status', 'open')
+    .eq('notes', 'Opened by Hermes from the WhatsApp chat.').eq('value', 0);
+  const ids = (wrong ?? []).map((d) => d.id as string);
+  if (ids.length) {
+    await db.from('tasks').update({ status: 'cancelled', completed_at: new Date().toISOString() }).in('deal_id', ids).in('status', ['open', 'snoozed']);
+    await db.from('deals').delete().in('id', ids);
+  }
+  const key = `source|${contactId}`;
+  const { data: have } = await db.from('tasks').select('id').eq('account_id', accountId).eq('plan_key', key).in('status', ['open', 'snoozed']).maybeSingle();
+  const title = `Chase ${who} for ${src.wanted}${src.for_client ? ` (for ${src.for_client})` : ''}`;
+  if (have) { await db.from('tasks').update({ title }).eq('id', have.id); return; }
+  await db.from('tasks').insert({
+    account_id: accountId, contact_id: contactId, type: 'whatsapp', source: 'assistant', priority: 2, plan_key: key,
+    title, reason: `You asked ${who} for ${src.wanted}. Chase them if they haven't come back.`,
+    due_at: new Date(Date.now() + 24 * 3600_000).toISOString(),
+  });
 }

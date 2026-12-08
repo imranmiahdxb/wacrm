@@ -139,7 +139,7 @@ export async function closeRivals(db: SupabaseClient, accountId: string, dealId:
   if (!d?.unit_label) return 0;
   const st = await stageIndex(db, d.stage_id as string);
   if (!st || !CLOSED_STAGES.has(st.name)) return 0;
-  const { data: first } = await db.from('pipeline_stages').select('id, name').eq('pipeline_id', d.pipeline_id).order('position', { ascending: true }).limit(1).maybeSingle();
+  const { data: first } = await db.from('pipeline_stages').select('id, name').eq('pipeline_id', d.pipeline_id).neq('name', 'Listing appointment').order('position', { ascending: true }).limit(1).maybeSingle();
   if (!first) return 0;
   const { data: others } = await db.from('deals').select('id, contact_id, unit_label, contact:contacts!deals_contact_id_fkey(name, phone, contact_type)')
     .eq('account_id', accountId).eq('pipeline_id', d.pipeline_id).eq('status', 'open').neq('id', dealId).not('unit_label', 'is', null).limit(200);

@@ -70,6 +70,7 @@ export function DealForm({
   const [assignedTo, setAssignedTo] = useState("");
   const [expectedCloseDate, setExpectedCloseDate] = useState("");
   const [notes, setNotes] = useState("");
+  const [commissionOverride, setCommissionOverride] = useState("");
 
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [contactSearch, setContactSearch] = useState("");
@@ -104,8 +105,10 @@ export function DealForm({
       setAssignedTo(deal.assigned_to ?? "");
       setExpectedCloseDate(deal.expected_close_date ?? "");
       setNotes(deal.notes ?? "");
+      setCommissionOverride(deal.commission_override == null ? "" : String(deal.commission_override));
     } else {
       setTitle("");
+      setCommissionOverride("");
       setValue("");
       setCurrency(defaultCurrency);
       setContactId("");
@@ -199,6 +202,7 @@ export function DealForm({
       assigned_to: assignedTo || null,
       notes: notes.trim() || null,
       expected_close_date: expectedCloseDate || null,
+      commission_override: commissionOverride.trim() === "" ? null : Number(commissionOverride),
     };
 
     if (deal) {
@@ -365,6 +369,17 @@ export function DealForm({
                   ))}
                 </select>
               </div>
+            </div>
+
+            <div className="grid gap-2">
+              <Label className="text-muted-foreground">Your commission (only if this deal is different)</Label>
+              <Input
+                type="number"
+                value={commissionOverride}
+                onChange={(e) => setCommissionOverride(e.target.value)}
+                placeholder="Leave blank: 5%, or 5,000 flat under 100k"
+                className="border-border bg-muted text-foreground"
+              />
             </div>
 
             <div className="grid gap-2">

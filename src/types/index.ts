@@ -377,6 +377,8 @@ export interface Pipeline {
   created_at: string;
   /** Commission as % of deal value (Leasing: 5% of the annual rent). Null = not shown. */
   commission_pct?: number | null;
+  /** Floor on the commission (Leasing: AED 5,000 when 5% of the rent is less). */
+  commission_min?: number | null;
 }
 
 export interface PipelineStage {
@@ -415,6 +417,8 @@ export interface Deal {
   counterparty?: { name: string | null; phone: string | null } | null;
   stage?: PipelineStage;
   assignee?: Profile;
+  /** Typed commission for the odd deal; wins over the pipeline rule. */
+  commission_override?: number | null;
 }
 
 export type BroadcastStatus = 'draft' | 'scheduled' | 'sending' | 'sent' | 'failed';

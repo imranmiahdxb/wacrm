@@ -1,5 +1,6 @@
 "use client";
 
+import { dealCommission, type CommissionRule } from "@/lib/commission";
 import { createContext, useContext } from "react";
 
 import type { Deal, PipelineStage } from "@/types";
@@ -8,7 +9,7 @@ import { formatCurrency } from "@/lib/currency";
 import { useLocale, useTranslations } from "next-intl";
 
 /** % of value he earns on this pipeline (Leasing 5); set by the Pipeline page. */
-export const CommissionContext = createContext<number | null>(null);
+export const CommissionContext = createContext<CommissionRule | null>(null);
 
 interface DealCardProps {
   deal: Deal;
@@ -35,7 +36,8 @@ export function DealCard({ deal, stage, onEdit, isOverlay }: DealCardProps) {
   const t = useTranslations("Pipelines.card");
   const locale = useLocale();
   const contactLabel = deal.contact?.name || deal.contact?.phone || t("noContact");
-  const commissionPct = useContext(CommissionContext);
+  const commissionRule = useContext(CommissionContext);
+  const commission = dealCommission(deal.value, commissionRule, deal.commission_override);
   const assigneeLabel = deal.assignee?.full_name || null;
 
   return (
@@ -93,9 +95,9 @@ export function DealCard({ deal, stage, onEdit, isOverlay }: DealCardProps) {
       <div className="mt-2 flex items-center justify-between">
         <span className="text-sm font-bold text-primary">
           {formatCurrency(deal.value, deal.currency)}
-          {commissionPct && Number(deal.value) > 0 ? (
-            <span className="ml-1.5 text-[11px] font-medium text-green-600">
-              · {formatCurrency(Number(deal.value) * commissionPct / 100, deal.currency)}
+          {commissionRule && commission > 0 ? (
+            <span className="ml-1.5 text-[11px] font-medium text-green-600" title={deal.commission_override != null ? "Your commission (set by hand)" : "Your commission"}>
+              · {formatCurrency(commission, deal.currency)}{deal.commission_override != null ? "*" : ""}
             </span>
           ) : null}
         </span>

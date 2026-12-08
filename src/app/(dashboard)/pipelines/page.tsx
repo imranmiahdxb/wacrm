@@ -7,6 +7,7 @@ import { PipelineBoard } from "@/components/pipelines/pipeline-board";
 import { PipelineSettings } from "@/components/pipelines/pipeline-settings";
 import { DealForm } from "@/components/pipelines/deal-form";
 import { PipelineAnalytics } from "@/components/pipelines/pipeline-analytics";
+import { ruleOf } from "@/lib/commission";
 import { CommissionContext } from "@/components/pipelines/deal-card";
 import { DealChecks } from "@/components/hermes/deal-checks";
 import { Button } from "@/components/ui/button";
@@ -229,10 +230,7 @@ export default function PipelinesPage() {
     setDeals(await loadDeals(selectedPipelineId));
   }, [loadDeals, selectedPipelineId]);
 
-  const commissionPct = (() => {
-    const pct = pipelines.find((p) => p.id === selectedPipelineId)?.commission_pct;
-    return pct ? Number(pct) : null;
-  })();
+  const commissionPct = ruleOf(pipelines.find((p) => p.id === selectedPipelineId));
 
   const handleDealMoved = useCallback(
     async (dealId: string, newStageId: string) => {

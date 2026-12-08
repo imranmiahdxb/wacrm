@@ -1,3 +1,4 @@
+import { dealCommission, ruleOf } from '@/lib/commission';
 // ============================================================
 // Scoreboard and the week's plan.
 //   Month: commission won against his target.
@@ -46,13 +47,13 @@ export async function loadScore(db: SupabaseClient, accountId: string, tz: strin
   const weekIso = new Date(week).toISOString();
   const [{ data: s }, { data: deals }, { count: viewings }, { count: nextViewings }] = await Promise.all([
     db.from('assistant_settings').select('monthly_target').eq('account_id', accountId).maybeSingle(),
-    db.from('deals').select('status, value, updated_at, stage:pipeline_stages(name), pipeline:pipelines(commission_pct), contact:contacts!deals_contact_id_fkey(name, phone)').eq('account_id', accountId).limit(1000),
+    db.from('deals').select('status, value, commission_override, updated_at, stage:pipeline_stages(name), pipeline:pipelines(commission_pct, commission_min), contact:contacts!deals_contact_id_fkey(name, phone)').eq('account_id', accountId).limit(1000),
     db.from('tasks').select('id', { count: 'exact', head: true }).eq('account_id', accountId).eq('type', 'viewing').neq('status', 'cancelled').gte('due_at', weekIso).lt('due_at', now.toISOString()),
     db.from('tasks').select('id', { count: 'exact', head: true }).eq('account_id', accountId).eq('type', 'viewing').eq('status', 'open').gte('due_at', now.toISOString()).lt('due_at', new Date(week + 14 * 86400_000).toISOString()),
   ]);
-  type Row = { status: string; value: number | null; updated_at: string; stage: { name: string } | null; pipeline: { commission_pct: number | null } | null; contact: { name: string | null; phone: string | null } | null };
+  type Row = { status: string; value: number | null; commission_override: number | null; updated_at: string; stage: { name: string } | null; pipeline: { commission_pct: number | null; commission_min: number | null } | null; contact: { name: string | null; phone: string | null } | null };
   const rows = (deals ?? []) as unknown as Row[];
-  const comm = (d: Row) => Number(d.value ?? 0) * Number(d.pipeline?.commission_pct ?? 2) / 100;
+  const comm = (d: Row) => dealCommission(d.value, ruleOf(d.pipeline, 2), d.commission_override);
   const at = (d: Row) => Date.parse(d.updated_at);
   const target = s?.monthly_target ? Number(s.monthly_target) : null;
   const monthWon = rows.filter((d) => d.status === 'won' && at(d) >= month).reduce((a, d) => a + comm(d), 0);

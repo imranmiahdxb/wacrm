@@ -1,5 +1,6 @@
 "use client";
 
+import { dealCommission, type CommissionRule } from "@/lib/commission";
 import { useMemo } from "react";
 import type { Deal, PipelineStage } from "@/types";
 import {
@@ -25,7 +26,7 @@ interface PipelineAnalyticsProps {
   stages: PipelineStage[];
   deals: Deal[];
   /** % of value he earns (Leasing 5). */
-  commissionPct?: number | null;
+  commissionPct?: CommissionRule | null;
 }
 
 /**
@@ -85,9 +86,9 @@ export function PipelineAnalytics({ stages, deals, commissionPct = null }: Pipel
       (d) => d.status === "lost" && thisMonth(d),
     ).length;
 
-    const rate = (commissionPct ?? 0) / 100;
-    const openCommission = openDeals.reduce((sum, d) => sum + Number(d.value || 0), 0) * rate;
-    const wonCommission = deals.filter((d) => d.status === "won" && thisMonth(d)).reduce((sum, d) => sum + Number(d.value || 0), 0) * rate;
+    const comm = (d: Deal) => dealCommission(d.value, commissionPct, d.commission_override);
+    const openCommission = openDeals.reduce((sum, d) => sum + comm(d), 0);
+    const wonCommission = deals.filter((d) => d.status === "won" && thisMonth(d)).reduce((sum, d) => sum + comm(d), 0);
 
     return {
       openCommission,
@@ -108,16 +109,16 @@ export function PipelineAnalytics({ stages, deals, commissionPct = null }: Pipel
           <>
             <Metric
               icon={<DollarSign className="h-4 w-4 text-green-500" />}
-              label={t("commissionOpen", { pct: commissionPct })}
+              label={t("commissionOpen", { pct: commissionPct.pct })}
               value={formatCurrency(stats.openCommission, defaultCurrency)}
-              tooltip={t("commissionOpenTooltip", { pct: commissionPct })}
+              tooltip={t("commissionOpenTooltip", { pct: commissionPct.pct })}
               t={t}
             />
             <Metric
               icon={<Trophy className="h-4 w-4 text-green-500" />}
               label={t("commissionWon")}
               value={formatCurrency(stats.wonCommission, defaultCurrency)}
-              tooltip={t("commissionWonTooltip", { pct: commissionPct })}
+              tooltip={t("commissionWonTooltip", { pct: commissionPct.pct })}
               t={t}
             />
           </>

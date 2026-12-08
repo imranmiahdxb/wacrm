@@ -1,3 +1,4 @@
+import { dealCommission, ruleOf } from '@/lib/commission';
 // ============================================================
 // Focus: "Today's 5" — the jobs that move money, first.
 //
@@ -81,14 +82,13 @@ export function rankJobs<T extends FocusTask>(tasks: T[], deals: Map<string, Foc
 
 /** Open deals by contact: the best one (most commission) for each person. */
 export async function loadFocusDeals(db: SupabaseClient, accountId?: string): Promise<Map<string, FocusDeal>> {
-  let q = db.from('deals').select('contact_id, value, stage:pipeline_stages(name), pipeline:pipelines(commission_pct)').eq('status', 'open').not('contact_id', 'is', null).limit(1000);
+  let q = db.from('deals').select('contact_id, value, commission_override, stage:pipeline_stages(name), pipeline:pipelines(commission_pct, commission_min)').eq('status', 'open').not('contact_id', 'is', null).limit(1000);
   if (accountId) q = q.eq('account_id', accountId);
   const { data } = await q;
   const out = new Map<string, FocusDeal>();
-  for (const d of (data ?? []) as unknown as { contact_id: string; value: number | null; stage: { name: string } | null; pipeline: { commission_pct: number | null } | null }[]) {
+  for (const d of (data ?? []) as unknown as { contact_id: string; value: number | null; commission_override: number | null; stage: { name: string } | null; pipeline: { commission_pct: number | null; commission_min: number | null } | null }[]) {
     // Sales without a set rate: assume 2% so a sale still counts for something.
-    const pct = Number(d.pipeline?.commission_pct ?? 2);
-    const deal = { commission: Number(d.value ?? 0) * pct / 100, stage: d.stage?.name ?? '' };
+    const deal = { commission: dealCommission(d.value, ruleOf(d.pipeline, 2), d.commission_override), stage: d.stage?.name ?? '' };
     const had = out.get(d.contact_id);
     if (!had || deal.commission > had.commission) out.set(d.contact_id, deal);
   }

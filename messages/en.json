@@ -889,9 +889,9 @@
       "lostThisMonthTooltip": "Deals marked as Lost since the first day of the current month.",
       "howCalculated": "How {label} is calculated",
       "commissionOpen": "Your commission ({pct}%)",
-      "commissionOpenTooltip": "{pct}% of the value of open deals: what you stand to earn.",
+      "commissionOpenTooltip": "{pct}% of each open deal (AED 5,000 flat under 100k), or the amount you typed on the deal: what you stand to earn.",
       "commissionWon": "Commission won this month",
-      "commissionWonTooltip": "{pct}% of deals won this month."
+      "commissionWonTooltip": "{pct}% of deals won this month (AED 5,000 flat under 100k, or the amount typed on the deal)."
     }
   },
   "Broadcasts": {

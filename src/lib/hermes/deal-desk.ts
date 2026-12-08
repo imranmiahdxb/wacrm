@@ -17,7 +17,7 @@ import { startListing } from './listing-desk';
 import { closeRivals, linkByUnit } from './deal-link';
 
 export type DealKind = 'rent' | 'sale';
-export type DealStage = 'enquiry' | 'viewing' | 'offer' | 'agreed' | 'paperwork' | 'won' | 'lost';
+export type DealStage = 'listing' | 'enquiry' | 'viewing' | 'offer' | 'agreed' | 'paperwork' | 'won' | 'lost';
 
 export const PIPELINES: Record<DealKind, { name: string; stages: string[]; colors: string[] }> = {
   rent: {
@@ -32,7 +32,11 @@ export const PIPELINES: Record<DealKind, { name: string; stages: string[]; color
   },
 };
 
-const STAGE_INDEX: Record<DealStage, number> = { enquiry: 0, viewing: 1, offer: 2, agreed: 3, paperwork: 4, won: 5, lost: 6 };
+/** Owners who want to list: the column before New enquiry. Converts into a deal when a tenant/buyer comes. */
+export const INTAKE_STAGE = 'Listing appointment';
+const INTAKE_COLOR = '#ec4899';
+
+const STAGE_INDEX: Record<Exclude<DealStage, 'listing'>, number> = { enquiry: 0, viewing: 1, offer: 2, agreed: 3, paperwork: 4, won: 5, lost: 6 };
 
 export interface DealSignal {
   kind: DealKind;
@@ -85,6 +89,7 @@ export function parseBeds(text: string | null | undefined): [number, number] | n
 
 /** Pure: where an open deal should go next. Never backwards, except to lost; won/lost close it. */
 export function nextStage(current: number | null, signal: DealStage): { index: number; status: 'open' | 'won' | 'lost' } | null {
+  if (signal === 'listing') return null; // filed in the intake column, never moves a deal
   const target = STAGE_INDEX[signal];
   if (signal === 'lost') return { index: STAGE_INDEX.lost, status: 'lost' };
   if (current !== null && target <= current) return null;
@@ -95,7 +100,7 @@ export function parseDeal(raw: unknown): DealSignal | null {
   if (!raw || typeof raw !== 'object') return null;
   const d = raw as Record<string, unknown>;
   const kind = d.kind === 'rent' || d.kind === 'sale' ? d.kind : null;
-  const stage = typeof d.stage === 'string' && d.stage in STAGE_INDEX ? (d.stage as DealStage) : null;
+  const stage = typeof d.stage === 'string' && (d.stage in STAGE_INDEX || d.stage === 'listing') ? (d.stage as DealStage) : null;
   if (!kind || !stage) return null;
   const side = ['landlord', 'tenant', 'buyer', 'seller'].includes(d.side as string) ? (d.side as DealSignal['side']) : null;
   const value = typeof d.value_aed === 'number' && d.value_aed > 1000 ? Math.round(d.value_aed) : null;
@@ -139,26 +144,30 @@ async function ownerOf(db: SupabaseClient, accountId: string): Promise<{ owner: 
 }
 
 /** The Leasing or Sales pipeline, created with its stages the first time. */
-export async function ensurePipeline(db: SupabaseClient, accountId: string, ownerId: string, kind: DealKind): Promise<{ id: string; stages: string[] } | null> {
+export async function ensurePipeline(db: SupabaseClient, accountId: string, ownerId: string, kind: DealKind): Promise<{ id: string; stages: string[]; intake: string | null } | null> {
   const spec = PIPELINES[kind];
   const { data: found } = await db.from('pipelines').select('id').eq('account_id', accountId).eq('name', spec.name).limit(1).maybeSingle();
   let id = found?.id as string | undefined;
   if (!id) {
-    const { data: made } = await db.from('pipelines').insert({ account_id: accountId, user_id: ownerId, name: spec.name, ...(kind === 'rent' ? { commission_pct: 5 } : {}) }).select('id').single();
+    const { data: made } = await db.from('pipelines').insert({ account_id: accountId, user_id: ownerId, name: spec.name, ...(kind === 'rent' ? { commission_pct: 5, commission_min: 5000 } : {}) }).select('id').single();
     id = made?.id as string | undefined;
     if (!id) return null;
-    await db.from('pipeline_stages').insert(spec.stages.map((name, position) => ({ pipeline_id: id, name, position, color: spec.colors[position] })));
+    await db.from('pipeline_stages').insert([{ pipeline_id: id, name: INTAKE_STAGE, position: 0, color: INTAKE_COLOR }, ...spec.stages.map((name, i) => ({ pipeline_id: id, name, position: i + 1, color: spec.colors[i] }))]);
   }
   const { data: stages } = await db.from('pipeline_stages').select('id, name, position').eq('pipeline_id', id).order('position');
   const byName = new Map((stages ?? []).map((s) => [s.name as string, s.id as string]));
   const ids = spec.stages.map((n) => byName.get(n)).filter((x): x is string => Boolean(x));
-  return ids.length === spec.stages.length ? { id, stages: ids } : null;
+  return ids.length === spec.stages.length ? { id, stages: ids, intake: byName.get(INTAKE_STAGE) ?? null } : null;
 }
 
 export async function fileDeal(db: SupabaseClient, accountId: string, contactId: string, conversationId: string, who: string, deal: DealSignal): Promise<void> {
   // He said this chat isn't a deal: never file one again.
   const { data: c } = await db.from('contacts').select('not_a_deal').eq('account_id', accountId).eq('id', contactId).maybeSingle();
   if (c?.not_a_deal) return;
+  // The landlord / seller of the unit: mark them as the owner side (unless he typed them himself),
+  // so their deal marries the tenant's and is never treated as a rival tenant.
+  const ownerSide = deal.side === 'landlord' || deal.side === 'seller';
+  if (ownerSide) await db.from('contacts').update({ contact_type: 'owner' }).eq('account_id', accountId).eq('id', contactId).is('contact_type', null);
   const acct = await ownerOf(db, accountId);
   if (!acct) return;
   const pipe = await ensurePipeline(db, accountId, acct.owner, deal.kind);
@@ -171,11 +180,23 @@ export async function fileDeal(db: SupabaseClient, accountId: string, contactId:
   const open = (anyOpen ?? []).find((d) => d.pipeline_id === pipe.id) ?? null;
   // He put this person's deal in the other pipeline himself: that's his call, don't open a second one.
   if (!open && (anyOpen ?? []).length) return;
+  // An owner who wants to list (listing appointment, valuation): the intake column.
+  if (deal.stage === 'listing') {
+    if (open || !pipe.intake) return; // already on a deal (or married to a tenant's): nothing to add
+    const t = `List${deal.unit ? ` · ${deal.unit}` : ''} · ${who}`;
+    const { data: made } = await db.from('deals').insert({
+      account_id: accountId, user_id: acct.owner, pipeline_id: pipe.id, stage_id: pipe.intake,
+      contact_id: contactId, conversation_id: conversationId, title: t, value: deal.value_aed ?? 0,
+      currency: acct.currency, status: 'open', notes: 'Opened by Hermes from the WhatsApp chat.', unit_label: deal.unit ?? null,
+    }).select('id').single();
+    if (made) await afterDealChange(db, accountId, made.id as string);
+    return;
+  }
   const current = open ? pipe.stages.indexOf(open.stage_id as string) : null;
   let next = nextStage(current, deal.stage);
   // Offer rejected / unit gone but still looking: back to the first stage, and find them another unit.
   let backToStart = false;
-  if (!next && open && deal.stage === 'enquiry' && deal.confidence >= 0.9 && current !== null && current >= 2 && current <= 3) {
+  if (!next && open && !ownerSide && deal.stage === 'enquiry' && deal.confidence >= 0.9 && current !== null && current >= 2 && current <= 3) {
     next = { index: 0, status: 'open' };
     backToStart = true;
   }
@@ -217,7 +238,7 @@ export async function fileDeal(db: SupabaseClient, accountId: string, contactId:
   if (made && deal.confidence < ASK_BELOW) await askToCheck(db, accountId, contactId, made.id as string, who, PIPELINES[deal.kind].name, stageName(next.index), false);
 }
 
-/** Marry it with the other side's deal on the same unit; once agreed, rival offers on the unit are lost. */
+/** Marry it with the other side's deal on the same unit; once agreed, other tenants on the unit go back to finding another unit. */
 async function afterDealChange(db: SupabaseClient, accountId: string, dealId: string): Promise<void> {
   await linkByUnit(db, accountId, dealId).catch((e) => console.error('[deal-desk] link:', e));
   await closeRivals(db, accountId, dealId).catch((e) => console.error('[deal-desk] rivals:', e));
