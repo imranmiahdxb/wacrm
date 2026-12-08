@@ -35,8 +35,9 @@ const STAGE_BONUS: Record<string, number> = {
 };
 
 /** Pure: the kind of job, for scoring and labels. */
-export function jobKind(t: Pick<FocusTask, 'title' | 'type' | 'plan_key' | 'viewing_key'>): 'hot' | 'reply' | 'viewing' | 'stuck' | 'confirm' | 'match' | 'movein' | 'followup' | 'question' | 'other' {
+export function jobKind(t: Pick<FocusTask, 'title' | 'type' | 'plan_key' | 'viewing_key'>): 'hot' | 'golive' | 'listing' | 'reply' | 'viewing' | 'stuck' | 'confirm' | 'match' | 'movein' | 'followup' | 'question' | 'other' {
   const key = t.plan_key ?? '';
+  if (key.startsWith('listing|')) return t.title.includes('Ready to go live') ? 'golive' : 'listing';
   if (t.title.includes('🔥')) return 'hot';
   if (t.type === 'viewing') return 'viewing';
   if (key.startsWith('stuck|')) return 'stuck';
@@ -50,7 +51,7 @@ export function jobKind(t: Pick<FocusTask, 'title' | 'type' | 'plan_key' | 'view
 }
 
 const KIND_SCORE: Record<ReturnType<typeof jobKind>, number> = {
-  hot: 150, viewing: 70, stuck: 60, reply: 55, confirm: 45, match: 40, movein: 35, followup: 25, other: 20, question: 10,
+  hot: 150, golive: 90, listing: 50, viewing: 70, stuck: 60, reply: 55, confirm: 45, match: 40, movein: 35, followup: 25, other: 20, question: 10,
 };
 
 /** Pure: how much this job is worth doing now. */

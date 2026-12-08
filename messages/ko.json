@@ -3329,5 +3329,17 @@
     "targetPlaceholder": "커미션 목표, 예: 60000",
     "weekLine": "이번 주: 뷰잉 {viewings} · 오퍼 {offers} · 성사 {won}",
     "openComm": "진행 중 {amount}"
+  },
+  "Listing": {
+    "item_title_deed": "등기부",
+    "item_owner_id": "소유주 신분증",
+    "item_form_a": "Form A",
+    "item_photos": "사진",
+    "item_price": "가격",
+    "item_availability": "입주 가능 / 열쇠",
+    "itsLive": "게시 완료",
+    "liveDone": "게시됨! 보낼 고객 {count}명이 할 일에 추가됨",
+    "ticked": "체크됨",
+    "failed": "저장하지 못했습니다"
   }
 }

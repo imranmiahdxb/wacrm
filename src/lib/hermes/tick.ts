@@ -11,6 +11,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { chaseStuckDeals, deliverNote, rematchAll, sendBrief } from './autopilot';
 import { expireStaleJobs } from './focus';
+import { refreshOpenListings } from './listing-desk';
 import { loadScore, monthLine, weekPlanText } from './scoreboard';
 import { autoSortContact } from './auto-sort';
 import { refreshClientSummary } from './client-summary';
@@ -176,6 +177,9 @@ export async function runTick(db: SupabaseClient, accountId: string, now = new D
       await sendBrief(db, accountId, 'evening', timezone, now).catch((e) => console.error('[tick] wrap failed:', e));
     }
   }
+
+  // Listing desk: units being collected or waiting to go live.
+  await refreshOpenListings(db, accountId, now).catch((e) => console.error('[tick] listing desk failed:', e));
 
   // Google Calendar: never let a calendar problem stop the rest.
   await syncCalendar(db, accountId, now).catch((e) => console.error('[tick] calendar sync failed:', e));

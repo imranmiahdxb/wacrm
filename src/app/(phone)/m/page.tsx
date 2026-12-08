@@ -19,8 +19,9 @@ import { shortTitle, taskAttention, wantsOf, type Attention, type TodoTask } fro
 import { loadFocusDeals, rankJobs, TODAYS, type FocusDeal } from "@/lib/hermes/focus";
 import { DealCheck } from "@/components/hermes/deal-check";
 import { TypePicker } from "@/components/hermes/type-picker";
+import { ListingChecklist } from "@/components/hermes/listing-checklist";
 
-type Task = TodoTask & { viewing_key?: string | null; plan_key?: string | null };
+type Task = TodoTask & { viewing_key?: string | null; plan_key?: string | null; unit_id?: string | null; unit?: { listing_checklist: Record<string, string> | null } | null };
 interface Msg { id: string; sender_type: string; content_text: string | null }
 type Swipe = "right" | "left" | "up";
 
@@ -83,7 +84,7 @@ export default function PhonePage() {
     const [{ data }, { data: s }] = await Promise.all([
       supabase
         .from("tasks")
-        .select("id, title, reason, draft_message, due_at, priority, type, source, contact_id, deal_id, viewing_key, plan_key, contact:contacts(id, name, phone, contact_type, temperature, ai_summary, lead_info, conversations(id))")
+        .select("id, title, reason, draft_message, due_at, priority, type, source, contact_id, deal_id, viewing_key, plan_key, unit_id, unit:units(listing_checklist), contact:contacts(id, name, phone, contact_type, temperature, ai_summary, lead_info, conversations(id))")
         .eq("status", "open")
         .order("due_at", { ascending: true, nullsFirst: false })
         .limit(500),
@@ -347,6 +348,9 @@ export default function PhonePage() {
                   {draft && <p className="mt-3 rounded-xl bg-background p-3 text-sm italic">&ldquo;{draft}&rdquo;</p>}
                 </div>
 
+                {(top.plan_key ?? "").startsWith("listing|") && top.unit_id && (
+                  <ListingChecklist unitId={top.unit_id} checklist={top.unit?.listing_checklist ?? null} onDone={() => void load()} />
+                )}
                 {isCheck && top.deal_id && <div className="mt-3" data-noswipe><DealCheck dealId={top.deal_id} onDone={() => void load()} /></div>}
                 {isWho && top.contact_id && <div className="mt-3" data-noswipe><TypePicker contactId={top.contact_id} current={null} onSaved={() => void load()} /></div>}
                 {!isWho && top.contact_id && (!contact?.contact_type || retype) && (

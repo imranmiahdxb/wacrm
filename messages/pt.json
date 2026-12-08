@@ -3329,5 +3329,17 @@
     "targetPlaceholder": "Meta de comissão, ex. 60000",
     "weekLine": "Esta semana: {viewings} visitas · {offers} ofertas · {won} fechados",
     "openComm": "{amount} em negócios abertos"
+  },
+  "Listing": {
+    "item_title_deed": "Escritura",
+    "item_owner_id": "ID do dono",
+    "item_form_a": "Form A",
+    "item_photos": "Fotos",
+    "item_price": "Preço",
+    "item_availability": "Disponível / chaves",
+    "itsLive": "Está publicado",
+    "liveDone": "Publicado! {count} clientes para enviar nas suas tarefas",
+    "ticked": "Marcado",
+    "failed": "Não foi possível guardar"
   }
 }

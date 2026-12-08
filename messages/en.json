@@ -3329,5 +3329,17 @@
     "targetPlaceholder": "Commission target, e.g. 60000",
     "weekLine": "This week: {viewings} viewings · {offers} offers · {won} won",
     "openComm": "{amount} in open deals"
+  },
+  "Listing": {
+    "item_title_deed": "Title deed",
+    "item_owner_id": "Owner ID",
+    "item_form_a": "Form A",
+    "item_photos": "Photos",
+    "item_price": "Price",
+    "item_availability": "Available / keys",
+    "itsLive": "It's live",
+    "liveDone": "Live! {count} clients to send it to are in your jobs",
+    "ticked": "Ticked",
+    "failed": "Couldn't save that"
   }
 }
