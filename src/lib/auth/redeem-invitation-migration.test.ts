@@ -22,6 +22,8 @@ const tablesWithoutDomainData = new Set([
   "type_lessons",
   // His phone's saved names: a lookup, it only names contacts, which are checked.
   "address_book",
+  // Tower names and areas: made from units, which are checked.
+  "towers",
 ]);
 
 function accountScopedTables(): Set<string> {

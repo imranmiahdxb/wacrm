@@ -12,6 +12,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { chaseStuckDeals, deliverNote, rematchAll, sendBrief } from './autopilot';
 import { expireStaleJobs } from './focus';
 import { refreshOpenListings } from './listing-desk';
+import { placeUnits } from './towers';
 import { scanSharedDocs } from './deal-link';
 import { needsPlaybook, refreshPlaybook } from './playbook';
 import { loadScore, monthLine, weekPlanText } from './scoreboard';
@@ -191,6 +192,8 @@ export async function runTick(db: SupabaseClient, accountId: string, now = new D
 
   // Listing desk: units being collected or waiting to go live.
   await refreshOpenListings(db, accountId, now).catch((e) => console.error('[tick] listing desk failed:', e));
+  // Units sorted into Area → Tower (new spellings placed by the AI).
+  await placeUnits(db, accountId).catch((e) => console.error('[tick] towers failed:', e));
 
   // Google Calendar: never let a calendar problem stop the rest.
   await syncCalendar(db, accountId, now).catch((e) => console.error('[tick] calendar sync failed:', e));
