@@ -40,6 +40,7 @@
 // Then:       npm start (keep it running, e.g. with pm2). Settings come from .env.
 // ============================================================
 
+import { isNetworkDown } from './net.js';
 import { createHmac } from 'node:crypto';
 import { appendFileSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import makeWASocket, { Browsers, DisconnectReason, downloadMediaMessage, useMultiFileAuthState, type WAMessage } from 'baileys';
@@ -93,6 +94,8 @@ let linkTries = 0;
 const MAX_LINK_TRIES = 3;
 // While linking, give up after this many closed connections rather than keep knocking.
 const MAX_LINK_CONNECTS = 5;
+let offlineTries = 0;
+
 let connected = false;
 let activeReplyTools: ReplyTools | null = null;
 // For downloading voice notes: asks WhatsApp to refresh an expired media link, nothing else.
@@ -565,6 +568,7 @@ async function start(): Promise<void> {
         rmSync('qr.png', { force: true });
       }
       attempts = 0;
+      offlineTries = 0;
       connected = true;
       // Once: ask the phone for the saved contact names (what WhatsApp Desktop does when linking).
       if (READ_CHATS && !existsSync(BOOK_MARKER)) {
@@ -617,6 +621,16 @@ async function start(): Promise<void> {
         setTimeout(() => void start(), 2_000);
         return;
       }
+      // No internet (Mac asleep, Wi-Fi dropped): not WhatsApp refusing us, so never a reason to give up.
+      // Keep trying every 30s–2min until the network is back.
+      if (isNetworkDown(why)) {
+        offlineTries++;
+        const w = Math.min(120_000, 30_000 * offlineTries);
+        console.warn(`[reader] no internet (${why}), trying again in ${Math.round(w / 1000)}s`);
+        setTimeout(() => void start(), w);
+        return;
+      }
+      offlineTries = 0;
       // Every other close counts, linking or not, and waits longer each time. Never a tight loop.
       attempts++;
       if (linking && attempts > MAX_LINK_CONNECTS) {
