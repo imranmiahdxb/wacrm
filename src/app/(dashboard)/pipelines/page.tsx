@@ -50,6 +50,13 @@ const SPEC_DEFAULT_STAGES = [
   { nameKey: "won", color: "#22c55e", position: 4 }, // green
 ] as const;
 
+/** "5m", "3h", "2d" between a time and now (ahead=true for future times). */
+function span(iso: string | null | undefined, now: number, ahead = false): string | null {
+  if (!iso) return null;
+  const m = Math.max(0, Math.round((ahead ? Date.parse(iso) - now : now - Date.parse(iso)) / 60000));
+  return m < 60 ? `${m}m` : m < 1440 ? `${Math.round(m / 60)}h` : `${Math.round(m / 1440)}d`;
+}
+
 export default function PipelinesPage() {
   const t = useTranslations("Pipelines.page");
   const tGate = useTranslations("GatedButton");
@@ -107,10 +114,24 @@ export default function PipelinesPage() {
     async (pipelineId: string) => {
       const { data } = await supabase
         .from("deals")
-        .select("*, contact:contacts!deals_contact_id_fkey(*), counterparty:contacts!deals_counterparty_contact_id_fkey(name, phone), assignee:profiles!deals_assigned_to_fkey(*)")
+        .select("*, contact:contacts!deals_contact_id_fkey(*, conversations(id, last_message_text, last_message_at, unread_count)), counterparty:contacts!deals_counterparty_contact_id_fkey(name, phone), assignee:profiles!deals_assigned_to_fkey(*)")
         .eq("pipeline_id", pipelineId)
         .order("created_at", { ascending: false });
-      return (data ?? []) as Deal[];
+      const deals = (data ?? []) as Array<Deal & { contact?: { conversations?: Deal["chat"][] | null } | null }>;
+      // His next open job for each person on the board.
+      const ids = [...new Set(deals.map((d) => d.contact_id).filter(Boolean))] as string[];
+      const { data: jobs } = ids.length
+        ? await supabase.from("tasks").select("contact_id, title, due_at").eq("status", "open").in("contact_id", ids).order("due_at", { ascending: true, nullsFirst: false }).limit(1000)
+        : { data: [] };
+      const next = new Map<string, { title: string; due_at: string | null }>();
+      const now = Date.now();
+      for (const j of (jobs ?? []) as Array<{ contact_id: string; title: string; due_at: string | null }>) if (!next.has(j.contact_id)) next.set(j.contact_id, j);
+      return deals.map((d) => {
+        const chats = (d.contact?.conversations ?? []).filter(Boolean) as NonNullable<Deal["chat"]>[];
+        const chat = chats.find((c) => c.id === d.conversation_id) ?? chats.sort((a, b) => (b.last_message_at ?? "").localeCompare(a.last_message_at ?? ""))[0] ?? null;
+        const job = d.contact_id ? next.get(d.contact_id) ?? null : null;
+        return { ...d, chat, chat_ago: span(chat?.last_message_at, now), next_job: job ? { ...job, when: !job.due_at ? null : Date.parse(job.due_at) <= now ? "due now" : `in ${span(job.due_at, now, true)}` } : null } as Deal;
+      });
     },
     [supabase],
   );

@@ -415,6 +415,13 @@ export interface Deal {
   contact?: Contact;
   /** The other side of the transaction (the owner on a rental). */
   counterparty?: { name: string | null; phone: string | null } | null;
+  /** Filled by the Pipeline page: the chat, its last message and his next job for this person. */
+  chat?: { id: string; last_message_text?: string | null; last_message_at?: string | null; unread_count?: number | null } | null;
+  next_job?: { title: string; due_at: string | null; when?: string | null } | null;
+  /** Building and unit the deal is on (Hermes fills it from the chat). */
+  unit_label?: string | null;
+  /** How long ago the last message was, worked out when the board loaded. */
+  chat_ago?: string | null;
   stage?: PipelineStage;
   assignee?: Profile;
   /** Typed commission for the odd deal; wins over the pipeline rule. */
