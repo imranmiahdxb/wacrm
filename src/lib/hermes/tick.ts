@@ -12,6 +12,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { chaseStuckDeals, deliverNote, rematchAll, sendBrief } from './autopilot';
 import { expireStaleJobs } from './focus';
 import { refreshOpenListings } from './listing-desk';
+import { scanSharedDocs } from './deal-link';
 import { needsPlaybook, refreshPlaybook } from './playbook';
 import { loadScore, monthLine, weekPlanText } from './scoreboard';
 import { autoSortContact } from './auto-sort';
@@ -184,6 +185,9 @@ export async function runTick(db: SupabaseClient, accountId: string, now = new D
       await sendBrief(db, accountId, 'evening', timezone, now).catch((e) => console.error('[tick] wrap failed:', e));
     }
   }
+
+  // One deal per transaction: his contracts sent to a tenant and an owner marry their deals.
+  await scanSharedDocs(db, accountId, now).catch((e) => console.error('[tick] deal link failed:', e));
 
   // Listing desk: units being collected or waiting to go live.
   await refreshOpenListings(db, accountId, now).catch((e) => console.error('[tick] listing desk failed:', e));

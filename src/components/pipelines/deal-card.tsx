@@ -84,7 +84,10 @@ export function DealCard({ deal, stage, onEdit, isOverlay }: DealCardProps) {
         <span className="flex h-5 w-5 items-center justify-center rounded-full bg-muted text-[10px] font-semibold text-foreground">
           {initials(deal.contact?.name, deal.contact?.phone)}
         </span>
-        <span className="truncate text-xs text-muted-foreground">{contactLabel}</span>
+        <span className="truncate text-xs text-muted-foreground">
+          {contactLabel}
+          {deal.counterparty ? ` ↔ ${deal.counterparty.name || deal.counterparty.phone}` : ""}
+        </span>
       </div>
 
       <div className="mt-2 flex items-center justify-between">

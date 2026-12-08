@@ -46,7 +46,7 @@ export async function loadScore(db: SupabaseClient, accountId: string, tz: strin
   const weekIso = new Date(week).toISOString();
   const [{ data: s }, { data: deals }, { count: viewings }, { count: nextViewings }] = await Promise.all([
     db.from('assistant_settings').select('monthly_target').eq('account_id', accountId).maybeSingle(),
-    db.from('deals').select('status, value, updated_at, stage:pipeline_stages(name), pipeline:pipelines(commission_pct), contact:contacts(name, phone)').eq('account_id', accountId).limit(1000),
+    db.from('deals').select('status, value, updated_at, stage:pipeline_stages(name), pipeline:pipelines(commission_pct), contact:contacts!deals_contact_id_fkey(name, phone)').eq('account_id', accountId).limit(1000),
     db.from('tasks').select('id', { count: 'exact', head: true }).eq('account_id', accountId).eq('type', 'viewing').neq('status', 'cancelled').gte('due_at', weekIso).lt('due_at', now.toISOString()),
     db.from('tasks').select('id', { count: 'exact', head: true }).eq('account_id', accountId).eq('type', 'viewing').eq('status', 'open').gte('due_at', now.toISOString()).lt('due_at', new Date(week + 14 * 86400_000).toISOString()),
   ]);

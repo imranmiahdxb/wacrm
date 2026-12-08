@@ -14,6 +14,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { matchClient, matchUnit } from './autopilot';
 import { startListing } from './listing-desk';
+import { closeRivals, linkByUnit } from './deal-link';
 
 export type DealKind = 'rent' | 'sale';
 export type DealStage = 'enquiry' | 'viewing' | 'offer' | 'agreed' | 'paperwork' | 'won' | 'lost';
@@ -163,14 +164,21 @@ export async function fileDeal(db: SupabaseClient, accountId: string, contactId:
   const pipe = await ensurePipeline(db, accountId, acct.owner, deal.kind);
   if (!pipe) return;
   // An open deal for this person in either pipeline (he may have moved it to the other one).
-  const { data: anyOpen } = await db.from('deals').select('id, stage_id, value, pipeline_id')
-    .eq('account_id', accountId).eq('contact_id', contactId).eq('status', 'open')
+  // (Or the deal he's the other side of: an owner's chat moves the deal he's married to.)
+  const { data: anyOpen } = await db.from('deals').select('id, stage_id, value, pipeline_id, contact_id')
+    .eq('account_id', accountId).or(`contact_id.eq.${contactId},counterparty_contact_id.eq.${contactId}`).eq('status', 'open')
     .order('created_at', { ascending: false }).limit(5);
   const open = (anyOpen ?? []).find((d) => d.pipeline_id === pipe.id) ?? null;
   // He put this person's deal in the other pipeline himself: that's his call, don't open a second one.
   if (!open && (anyOpen ?? []).length) return;
   const current = open ? pipe.stages.indexOf(open.stage_id as string) : null;
-  const next = nextStage(current, deal.stage);
+  let next = nextStage(current, deal.stage);
+  // Offer rejected / unit gone but still looking: back to the first stage, and find them another unit.
+  let backToStart = false;
+  if (!next && open && deal.stage === 'enquiry' && deal.confidence >= 0.9 && current !== null && current >= 2 && current <= 3) {
+    next = { index: 0, status: 'open' };
+    backToStart = true;
+  }
   const title = `${deal.kind === 'rent' ? 'Rent' : 'Sale'}${deal.unit ? ` · ${deal.unit}` : ''} · ${who}`;
   const stageName = (i: number) => PIPELINES[deal.kind].stages[i];
   if (open) {
@@ -180,9 +188,21 @@ export async function fileDeal(db: SupabaseClient, accountId: string, contactId:
       patch.status = next.status;
       if (deal.confidence < ASK_BELOW) patch.hermes_check = 'pending';
     }
-    if (deal.value_aed && !Number(open.value)) patch.value = deal.value_aed;
-    if (deal.unit) patch.title = title;
+    if (deal.value_aed && (!Number(open.value) || (next && ['offer', 'agreed', 'paperwork'].includes(deal.stage)))) patch.value = deal.value_aed;
+    if (deal.unit) {
+      patch.unit_label = deal.unit;
+      if (open.contact_id === contactId) patch.title = title; // the owner's chat doesn't rename the tenant's deal
+    }
     if (Object.keys(patch).length > 1) await db.from('deals').update(patch).eq('id', open.id);
+    if (backToStart) {
+      await db.from('deals').update({ unit_label: null }).eq('id', open.id);
+      await db.from('tasks').insert({
+        account_id: accountId, contact_id: contactId, deal_id: open.id, type: 'whatsapp', source: 'assistant', priority: 1,
+        title: `Find ${who} another unit`, reason: 'Their offer fell through but they are still looking: send alternatives.',
+        due_at: new Date().toISOString(), plan_key: `rival|${open.id}|rejected`,
+      });
+    }
+    await afterDealChange(db, accountId, open.id as string);
     if (next && deal.confidence < ASK_BELOW) await askToCheck(db, accountId, contactId, open.id as string, who, PIPELINES[deal.kind].name, stageName(next.index), true);
     return;
   }
@@ -191,8 +211,16 @@ export async function fileDeal(db: SupabaseClient, accountId: string, contactId:
     account_id: accountId, user_id: acct.owner, pipeline_id: pipe.id, stage_id: pipe.stages[next.index],
     contact_id: contactId, conversation_id: conversationId, title, value: deal.value_aed ?? 0,
     currency: acct.currency, status: next.status, notes: 'Opened by Hermes from the WhatsApp chat.', hermes_check: deal.confidence < ASK_BELOW ? 'pending' : null,
+    unit_label: deal.unit ?? null,
   }).select('id').single();
+  if (made) await afterDealChange(db, accountId, made.id as string);
   if (made && deal.confidence < ASK_BELOW) await askToCheck(db, accountId, contactId, made.id as string, who, PIPELINES[deal.kind].name, stageName(next.index), false);
+}
+
+/** Marry it with the other side's deal on the same unit; once agreed, rival offers on the unit are lost. */
+async function afterDealChange(db: SupabaseClient, accountId: string, dealId: string): Promise<void> {
+  await linkByUnit(db, accountId, dealId).catch((e) => console.error('[deal-desk] link:', e));
+  await closeRivals(db, accountId, dealId).catch((e) => console.error('[deal-desk] rivals:', e));
 }
 
 /** One "Is this right?" card per deal in Needs you; a newer move updates it. Never on Google Calendar. */

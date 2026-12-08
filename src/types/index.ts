@@ -411,6 +411,8 @@ export interface Deal {
   created_at: string;
   updated_at?: string;
   contact?: Contact;
+  /** The other side of the transaction (the owner on a rental). */
+  counterparty?: { name: string | null; phone: string | null } | null;
   stage?: PipelineStage;
   assignee?: Profile;
 }

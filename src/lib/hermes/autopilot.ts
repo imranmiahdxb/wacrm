@@ -179,7 +179,7 @@ export function stuckFor(stage: string, lastMove: number, now: number): number |
 
 export async function chaseStuckDeals(db: SupabaseClient, accountId: string, now = new Date()): Promise<number> {
   const { data: deals } = await db.from('deals')
-    .select('id, title, contact_id, updated_at, stage:pipeline_stages(name), conversation:conversations(last_message_at), contact:contacts(name, phone, ignored)')
+    .select('id, title, contact_id, updated_at, stage:pipeline_stages(name), conversation:conversations(last_message_at), contact:contacts!deals_contact_id_fkey(name, phone, ignored)')
     .eq('account_id', accountId).eq('status', 'open').limit(300);
   let made = 0;
   for (const d of (deals ?? []) as unknown as { id: string; title: string; contact_id: string | null; updated_at: string; stage: { name: string } | null; conversation: { last_message_at: string | null } | null; contact: { name: string | null; phone: string | null; ignored: boolean } | null }[]) {
