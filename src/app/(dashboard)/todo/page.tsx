@@ -56,6 +56,9 @@ function syncGoogle() {
   );
 }
 
+/** A job you answer on WhatsApp (not a deal check or a who-is-this question). */
+const canReply = (task: TodoTask) => !task.title.startsWith('Check deal:') && !task.title.startsWith('Who is');
+
 /** Cards shown per section before "Show all": enough to work through, not a wall. */
 const SHOW_FIRST = 12;
 
@@ -266,7 +269,7 @@ export default function TodoPage() {
                     </div>
                   )}
                 </div>
-                {task.type !== 'approval' && waLink(task.contact?.phone) && (
+                {canReply(task) && waLink(task.contact?.phone) && (
                   <Button
                     size="sm"
                     className="h-7 shrink-0 gap-1"
@@ -460,7 +463,7 @@ function PersonCard({
                 {task.draft_message}
               </p>
             )}
-            {lead && task.type !== 'approval' && waLink(card.phone) && (
+            {lead && canReply(task) && waLink(card.phone) && (
               <Button
                 size="sm"
                 className="mt-2 h-7 gap-1"

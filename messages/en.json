@@ -3097,8 +3097,8 @@
     "youReplied": "You've already replied. Tap Done if nothing else is needed."
   },
   "Todo": {
-    "title": "To-do",
-    "subtitle": "Follow-ups and tasks Hermes booked, by when they're due.",
+    "title": "Today",
+    "subtitle": "Start at the top. Send reply opens WhatsApp with Hermes's draft typed in and ticks the job off.",
     "empty": "Nothing to do. Hermes adds follow-ups here as chats come in.",
     "noDate": "No date",
     "group": {
