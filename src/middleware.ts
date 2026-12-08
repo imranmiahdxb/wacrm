@@ -69,15 +69,6 @@ export async function middleware(request: NextRequest) {
     return withRefreshedCookies(NextResponse.redirect(url))
   }
 
-  // On a phone, the CRM home is the job-card app (?desktop=1 to see the full CRM).
-  if (user && request.nextUrl.pathname === '/dashboard' && !request.nextUrl.searchParams.has('desktop') &&
-      /iPhone|iPod|Android.*Mobile/i.test(request.headers.get('user-agent') ?? '')) {
-    const url = request.nextUrl.clone()
-    url.pathname = '/m'
-    url.search = ''
-    return withRefreshedCookies(NextResponse.redirect(url))
-  }
-
   // Protected pages - redirect to login if not authenticated
   // Every top-level route under src/app/(dashboard)/ belongs here —
   // middleware.test.ts reads that directory and fails on a missing one.
