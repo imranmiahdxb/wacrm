@@ -6,6 +6,8 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { ensurePipeline, PIPELINES, type DealKind } from './deal-desk';
+import { learnFromCorrection } from './know-how';
+import { excerptOf } from './type-lessons';
 
 export type Verdict = 'right' | 'move' | 'not_deal';
 
@@ -75,6 +77,7 @@ export async function reviewDeal(db: SupabaseClient, accountId: string, dealId: 
     account_id: accountId, contact_id: contactId, deal_id: input.verdict === 'not_deal' ? null : dealId,
     verdict: input.verdict === 'move' && after === before ? 'right' : input.verdict, before, after, title: deal.title,
   });
+  if (input.verdict !== 'right' && after !== before && contactId) await learnFromDeal(db, accountId, contactId, String(deal.title ?? ''), before, after);
   return { ok: true };
 }
 
@@ -93,4 +96,21 @@ export async function loadCorrections(db: SupabaseClient, accountId: string): Pr
     verdict: r.verdict as string, before: r.before as string | null, after: r.after as string | null, title: r.title as string | null,
     who: (r.contact as { name?: string | null } | null)?.name ?? null,
   })));
+}
+
+/** He corrected a deal: the AI writes a rule from it now. */
+async function learnFromDeal(db: SupabaseClient, accountId: string, contactId: string, title: string, before: string, after: string): Promise<void> {
+  const [{ data: st }, { data: conv }, { data: c }] = await Promise.all([
+    db.from('assistant_settings').select('operator_name').eq('account_id', accountId).maybeSingle(),
+    db.from('conversations').select('id').eq('account_id', accountId).eq('contact_id', contactId).limit(1).maybeSingle(),
+    db.from('contacts').select('name, contact_type').eq('id', contactId).maybeSingle(),
+  ]);
+  const op = (st?.operator_name as string | null) ?? 'Imran';
+  let excerpt: string | null = null;
+  if (conv) {
+    const { data: rows } = await db.from('messages').select('sender_type, content_text').eq('conversation_id', conv.id).eq('content_type', 'text').order('created_at', { ascending: false }).limit(14);
+    excerpt = excerptOf(((rows ?? []) as Array<{ sender_type: string; content_text: string | null }>).reverse(), op);
+  }
+  const who = c?.contact_type ? ` (this person is a ${c.contact_type})` : '';
+  await learnFromCorrection(db, accountId, op, { who: (c?.name as string | null) ?? null, wrong: `deal "${title}" filed at ${before}${who}`, right: after === 'not a deal' ? 'this chat is NOT a deal' : `it belongs at ${after}`, excerpt });
 }

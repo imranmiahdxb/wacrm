@@ -19,6 +19,7 @@ import { loadAiConfig } from '@/lib/ai/config';
 import { generateReply } from '@/lib/ai/generate';
 import { transcript, type TranscriptRow } from './client-summary';
 import { localToUtcIso } from './tasks';
+import { agentSignature, knowHowSection } from './know-how';
 import { alertHot, hotReason } from './hot-alert';
 import { loadCorrections } from './deal-review';
 import { syncMoveIn } from './move-in';
@@ -133,6 +134,17 @@ Only what the chat says. Never invent numbers, names, dates or units. Use [] and
 const STATUSES = new Set(['proposed', 'confirmed', 'cancelled', 'done']);
 const str = (v: unknown, max = 200) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
 const list = (v: unknown) => (Array.isArray(v) ? v.map((x) => str(x, 80)).filter((x): x is string => Boolean(x)).slice(0, 10) : []);
+
+/** Pure: who this person is, as far as Hermes knows, for the deal reader. */
+export function whoLine(c: { name?: unknown; contact_type?: unknown; type_source?: unknown } | null, op: string): string {
+  const name = typeof c?.name === 'string' && c.name ? c.name : 'unknown';
+  const type = typeof c?.contact_type === 'string' ? c.contact_type : null;
+  const by = c?.type_source === 'imran' ? `${op} marked them` : 'Hermes guessed';
+  const role = type === 'other' ? 'personal / not business' : type;
+  if (role) return `WHO THIS IS: ${name}: ${role} (${by}${c?.type_source === 'imran' ? ': certain' : ''}).`;
+  if (agentSignature(name)) return `WHO THIS IS: ${name}: an agent (company in their name).`;
+  return `WHO THIS IS: ${name}: not known yet, work it out from the chat.`;
+}
 
 export function parseSourcing(raw: unknown): LeadInfo['sourcing'] {
   if (!raw || typeof raw !== 'object') return null;
@@ -306,7 +318,7 @@ export async function analyzeLead(
     const [{ data: rows }, { data: contact }, { count }] = await Promise.all([
       db.from('messages').select('sender_type, content_text, created_at').eq('conversation_id', conversationId)
         .eq('content_type', 'text').order('created_at', { ascending: false }).limit(LEAD_MESSAGES),
-      db.from('contacts').select('name, phone, contact_type, lead_info, hot_alert_at').eq('account_id', accountId).eq('id', contactId).maybeSingle(),
+      db.from('contacts').select('name, phone, contact_type, type_source, lead_info, hot_alert_at').eq('account_id', accountId).eq('id', contactId).maybeSingle(),
       db.from('messages').select('id', { count: 'exact', head: true }).eq('conversation_id', conversationId),
     ]);
     const chat = ((rows ?? []) as TranscriptRow[]).reverse();
@@ -319,8 +331,9 @@ export async function analyzeLead(
     const todayLine = now.toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: opts.timezone });
     const result = await generateReply({
       config,
-      systemPrompt: buildLeadPrompt(opts.operatorName, todayLine, await loadCorrections(db, accountId).catch(() => [])),
-      messages: [{ role: 'user', content: `CONVERSATION (oldest first):\n${text}` }],
+      systemPrompt: buildLeadPrompt(opts.operatorName, todayLine, await loadCorrections(db, accountId).catch(() => []))
+        + (await knowHowSection(db, accountId, opts.operatorName).catch(() => '')),
+      messages: [{ role: 'user', content: `${whoLine(contact, opts.operatorName)}\n\nCONVERSATION (oldest first):\n${text}` }],
     });
     const info = parseLeadInfo(result.text, links);
     if (!info) return null;

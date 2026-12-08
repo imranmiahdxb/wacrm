@@ -14,6 +14,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { loadLessons, lessonsSection } from './type-lessons';
+import { agentSignature, knowHowSection } from './know-how';
 import { loadAiConfig } from '@/lib/ai/config';
 import { generateReply } from '@/lib/ai/generate';
 import { buildConversationContext } from '@/lib/ai/context';
@@ -179,13 +180,21 @@ export async function autoSortContact(
     const { count: msgCount } = await db.from('messages').select('id', { count: 'exact', head: true }).eq('conversation_id', conversationId);
     if (!needsSorting(c, msgCount ?? 0)) return 'skipped';
     if ((await sortsToday(db, accountId)) >= DAILY_SORT_CAP) return 'skipped';
+    // A company in their name ("Samantha | DAMAC Lagoons"): an agent, no AI needed.
+    if (!c.contact_type && agentSignature(c.name as string | null)) {
+      await db.from('contacts').update({
+        contact_type: 'agent', type_source: 'ai', auto_sort_confidence: 0.9, auto_sorted_at: new Date().toISOString(),
+        auto_sort_messages: msgCount ?? 0, auto_sort_note: 'Company in their name', type_recheck: false,
+      }).eq('account_id', accountId).eq('id', contactId);
+      return 'tagged';
+    }
 
     const config = await loadAiConfig(db, accountId, { requireActive: false });
     if (!config) return 'skipped';
     const history = await buildConversationContext(db, conversationId, 20);
     if (!history.length) return 'skipped';
     const today = todayIn(opts.timezone);
-    const result = await generateReply({ config, systemPrompt: buildSortPrompt(opts.operatorName, today, lessonsSection(await loadLessons(db, accountId).catch(() => []), opts.operatorName)), messages: history });
+    const result = await generateReply({ config, systemPrompt: buildSortPrompt(opts.operatorName, today, lessonsSection(await loadLessons(db, accountId).catch(() => []), opts.operatorName) + (await knowHowSection(db, accountId, opts.operatorName).catch(() => ''))), messages: history });
     const d = parseSortDecision(result.text);
 
     const label = c.name || c.phone;

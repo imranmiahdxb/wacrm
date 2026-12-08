@@ -8,8 +8,9 @@
 // ============================================================
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { learnFromCorrection } from './know-how';
 
-export const RECHECK_EVERY = 5;
+export const RECHECK_EVERY = 1;
 const PER_LABEL = 3;
 const MAX_EXAMPLES = 14;
 const LABEL: Record<string, string> = { owner: 'owner', tenant: 'tenant', buyer: 'buyer', investor: 'investor', agent: 'agent', other: 'personal' };
@@ -77,6 +78,13 @@ export async function recordLesson(
     { account_id: accountId, contact_id: contactId, label, ai_guess: aiGuess, excerpt, created_at: new Date().toISOString() },
     { onConflict: 'contact_id' },
   );
+  // The AI had it wrong: write the rule from it now, not at the next relearn.
+  if (aiGuess && aiGuess !== label) {
+    const { data: c } = await db.from('contacts').select('name').eq('id', contactId).maybeSingle();
+    await learnFromCorrection(db, accountId, operatorName, { who: (c?.name as string | null) ?? null, wrong: `this person is a ${LABEL[aiGuess] ?? aiGuess}`, right: `this person is a ${LABEL[label] ?? label}`, excerpt });
+  }
+  // Read the chat again with what it now knows (deals, viewings, sourcing).
+  await db.from('contacts').update({ lead_check_needed: true }).eq('account_id', accountId).eq('id', contactId);
   const { data: s } = await db.from('assistant_settings').select('type_lessons_since_recheck').eq('account_id', accountId).maybeSingle();
   const since = ((s?.type_lessons_since_recheck as number | null) ?? 0) + 1;
   if (since >= RECHECK_EVERY) {

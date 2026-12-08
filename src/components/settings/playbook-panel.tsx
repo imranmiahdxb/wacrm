@@ -10,16 +10,18 @@ import { Button } from '@/components/ui/button';
 
 export function PlaybookPanel() {
   const t = useTranslations('Playbook');
-  const [row, setRow] = useState<{ account_id: string; playbook: string | null; playbook_notes: string | null; playbook_at: string | null } | null>(null);
+  const [row, setRow] = useState<{ account_id: string; playbook: string | null; playbook_notes: string | null; playbook_at: string | null; learned_rules: string | null } | null>(null);
+  const [learnt, setLearnt] = useState('');
   const [notes, setNotes] = useState('');
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
-    void createClient().from('assistant_settings').select('account_id, playbook, playbook_notes, playbook_at').maybeSingle()
+    void createClient().from('assistant_settings').select('account_id, playbook, playbook_notes, playbook_at, learned_rules').maybeSingle()
       .then(({ data }) => {
         if (!data) return;
         setRow(data as typeof row);
         setNotes((data.playbook_notes as string | null) ?? '');
+        setLearnt((data.learned_rules as string | null) ?? '');
       });
   }, []);
 
@@ -42,6 +44,12 @@ export function PlaybookPanel() {
         <div className="mb-1 text-xs font-medium">{t('yourRules')}</div>
         <textarea className="min-h-24 w-full rounded-md border bg-background p-2 text-sm" placeholder={t('rulesPlaceholder')} value={notes} onChange={(e) => setNotes(e.target.value)} />
         <Button size="sm" className="mt-1" onClick={() => void save({ playbook_notes: notes.trim() || null }, t('saved'))}>{t('save')}</Button>
+      </div>
+      <div>
+        <div className="mb-1 text-xs font-medium">Learnt from your corrections</div>
+        <p className="mb-1 text-xs text-muted-foreground">Every time you change someone&apos;s type or fix a deal, Hermes writes a rule here and uses it on every chat from then on. Delete a line if it&apos;s wrong.</p>
+        <textarea className="min-h-24 w-full rounded-md border bg-background p-2 text-xs" placeholder="Nothing yet. Fix a type or a deal and it appears here." value={learnt} onChange={(e) => setLearnt(e.target.value)} />
+        <Button size="sm" variant="outline" className="mt-1" onClick={() => void save({ learned_rules: learnt.trim() || null }, t('saved'))}>{t('save')}</Button>
       </div>
       <div>
         <button type="button" className="text-xs text-primary" onClick={() => setOpen((o) => !o)}>{open ? t('hideLearnt') : t('showLearnt')}</button>
