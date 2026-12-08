@@ -23,6 +23,8 @@ export const MOVE_IN_STEPS: CareStep[] = [
 ];
 
 export const OWNER_QUIET_DAYS = 10;
+/** An agent who sent at least this many live units this month gets a weekly 'work their units' job. */
+export const SUPPLY_MIN = 3;
 
 /** Pure: the steps due now for a move-in on movedIn (ISO), not made before. */
 export function dueSteps(movedIn: string, now: Date, made: Set<string>): CareStep[] {
@@ -85,6 +87,31 @@ export async function runAftercare(db: SupabaseClient, accountId: string, timezo
       account_id: accountId, contact_id: u.owner_contact_id, unit_id: u.id, type: 'whatsapp', source: 'assistant', priority: 2, plan_key: key,
       title: `Update ${who} on ${u.building} ${u.unit_no}`,
       reason: `No update from you in ${OWNER_QUIET_DAYS}+ days. Tell them what's happening: enquiries, viewings, feedback, and whether the price is right.`,
+      due_at: at10(now, timezone),
+    });
+    made++;
+  }
+
+  // 3. Agents who feed him stock: once a week, a job to go through what they sent.
+  const { data: sent } = await db.from('units').select('id, building, beds, source_contact_id, source:contacts!units_source_contact_id_fkey(name, phone, contact_type)')
+    .eq('account_id', accountId).in('status', ['listed', 'vacant', 'off_plan']).not('source_contact_id', 'is', null)
+    .gte('updated_at', new Date(now.getTime() - 30 * 86400_000).toISOString()).limit(1000);
+  const bySender = new Map<string, { who: string; units: string[] }>();
+  for (const u of (sent ?? []) as unknown as Array<{ building: string; beds: number | null; source_contact_id: string; source: { name: string | null; phone: string | null; contact_type: string | null } | null }>) {
+    if (u.source?.contact_type !== 'agent') continue;
+    const e = bySender.get(u.source_contact_id) ?? { who: u.source.name || u.source.phone || 'agent', units: [] };
+    e.units.push(`${u.building}${u.beds !== null ? ` ${u.beds === 0 ? 'studio' : `${u.beds}BR`}` : ''}`);
+    bySender.set(u.source_contact_id, e);
+  }
+  for (const [contactId, e] of bySender) {
+    if (e.units.length < SUPPLY_MIN) continue;
+    const key = `care|supply|${contactId}|w${week}`;
+    const { data: had } = await db.from('tasks').select('id').eq('account_id', accountId).eq('plan_key', key).limit(1).maybeSingle();
+    if (had) continue;
+    await db.from('tasks').insert({
+      account_id: accountId, contact_id: contactId, type: 'whatsapp', source: 'assistant', priority: 2, plan_key: key,
+      title: `Work ${e.who}'s ${e.units.length} units`,
+      reason: `Sent you this month: ${[...new Set(e.units)].slice(0, 6).join(', ')}${e.units.length > 6 ? '…' : ''}. Check which are still available, send the right ones to your clients (Listings → Sent by ${e.who}), and tell ${e.who} who's interested.`,
       due_at: at10(now, timezone),
     });
     made++;

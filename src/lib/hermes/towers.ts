@@ -13,7 +13,7 @@ import { generateReply } from '@/lib/ai/generate';
 /** His areas first; the AI may only pick from this list. */
 export const AREAS = [
   'Downtown Dubai', 'Business Bay', 'DIFC', 'Dubai Creek Harbour', 'Dubai Marina', 'JBR', 'Dubai Harbour', 'Emaar Beachfront',
-  'Palm Jumeirah', 'Bluewaters', 'City Walk', 'La Mer & Jumeirah', 'Al Wasl', 'Dubai Hills Estate', 'MBR City & Meydan',
+  'Palm Jumeirah', 'Bluewaters', 'City Walk', 'La Mer', 'Mina Rashid & Maritime City', 'Jumeirah', 'Al Wasl', 'Dubai Hills Estate', 'MBR City & Meydan',
   'Sobha Hartland', 'JVC', 'JLT', 'DAMAC Lagoons', 'DAMAC Hills', 'Arabian Ranches', 'Dubai Islands', 'Dubai South',
   'Dubai Investment Park', 'Other',
 ] as const;
@@ -51,6 +51,7 @@ export function buildPlacePrompt(known: Tower[]): string {
 Rules:
 - If it is the same building as one of the KNOWN TOWERS, use that exact name.
 - Otherwise give the building's proper name as Dubai brokers write it (e.g. "Burj Vista 1", "Act One | Act Two", "St. Regis Residences", "Boulevard Crescent", "Vida Residence Downtown"). Keep tower numbers (Tower 1 / Tower 2) when they are different buildings.
+- Mina Rashid and Dubai Maritime City buildings (Seagate, Sirdhana, Clearpoint, Ocean Pearl, Nautica, Anwa) go in "Mina Rashid & Maritime City". La Mer buildings go in "La Mer".
 - area: one of ${AREAS.map((a) => `"${a}"`).join(', ')}. Use "Other" only if you really cannot tell.
 - Different spellings of one building get the same name.
 KNOWN TOWERS:

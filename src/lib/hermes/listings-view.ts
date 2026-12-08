@@ -13,6 +13,7 @@ export interface ListingUnit {
   furnished: boolean | null;
   listing_stage: string | null;
   tower: { id: string; name: string; area: string | null } | null;
+  source?: { id: string; name: string | null; phone: string; contact_type: string | null } | null;
   contact_units: Array<{ role: string; contacts: { id: string; name: string | null; phone: string } | null }>;
 }
 
@@ -65,4 +66,16 @@ export function groupTowers(units: ListingUnit[]): TowerGroup[] {
         .map(([b, us]) => ({ label: bedsLabel(b), units: us.sort((x, y) => x.unit_no.localeCompare(y.unit_no, undefined, { numeric: true })) })),
     };
   }).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+}
+
+/** Who sends him units, most first (agents feeding him stock, owners). */
+export function senderCounts(units: ListingUnit[]): Array<{ id: string; name: string; type: string | null; count: number }> {
+  const m = new Map<string, { id: string; name: string; type: string | null; count: number }>();
+  for (const u of units) {
+    if (!u.source) continue;
+    const e = m.get(u.source.id) ?? { id: u.source.id, name: u.source.name || `+${u.source.phone.replace(/\D/g, '')}`, type: u.source.contact_type, count: 0 };
+    e.count++;
+    m.set(u.source.id, e);
+  }
+  return [...m.values()].sort((a, b) => b.count - a.count);
 }

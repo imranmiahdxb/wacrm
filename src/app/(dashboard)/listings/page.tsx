@@ -12,7 +12,7 @@ import { MessageCircle, Search } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { Input } from '@/components/ui/input';
 import { AREAS } from '@/lib/hermes/towers';
-import { AVAILABLE, areaCounts, areaOf, groupTowers, priceOf, type ListingUnit, type TowerGroup } from '@/lib/hermes/listings-view';
+import { AVAILABLE, areaCounts, areaOf, groupTowers, priceOf, senderCounts, type ListingUnit, type TowerGroup } from '@/lib/hermes/listings-view';
 
 const STAGE: Record<string, string> = { offered: 'Owner offered', collecting: 'Collecting docs', ready: 'Ready to go live', live: 'Live' };
 const fmtAed = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(n % 1_000_000 ? 2 : 0)}M` : `${Math.round(n / 1000)}k`);
@@ -25,11 +25,12 @@ export default function ListingsPage() {
   const [area, setArea] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
   const [q, setQ] = useState('');
+  const [sender, setSender] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const [{ data }, { data: tw }] = await Promise.all([
       supabase.from('units')
-        .select('id, building, unit_no, layout, beds, size_sqft, status, asking_rent, asking_price, furnished, listing_stage, tower:towers(id, name, area), contact_units(role, contacts(id, name, phone))')
+        .select('id, building, unit_no, layout, beds, size_sqft, status, asking_rent, asking_price, furnished, listing_stage, tower:towers(id, name, area), source:contacts!units_source_contact_id_fkey(id, name, phone, contact_type), contact_units(role, contacts(id, name, phone))')
         .order('building').limit(2000),
       supabase.from('towers').select('id, name, area').order('name').limit(1000),
     ]);
@@ -46,8 +47,10 @@ export default function ListingsPage() {
   const visible = useMemo(() => {
     const term = q.trim().toLowerCase();
     return units.filter((u) => (showAll || AVAILABLE.has(u.status))
+      && (!sender || u.source?.id === sender)
       && (!term || `${u.tower?.name ?? ''} ${u.building} ${u.unit_no} ${u.layout ?? ''}`.toLowerCase().includes(term)));
-  }, [units, showAll, q]);
+  }, [units, showAll, q, sender]);
+  const senders = useMemo(() => senderCounts(units.filter((u) => showAll || AVAILABLE.has(u.status))).filter((x) => x.count >= 2), [units, showAll]);
   const areas = useMemo(() => areaCounts(visible), [visible]);
   const current = area && areas.some((a) => a.area === area) ? area : areas[0]?.area ?? null;
   const groups = useMemo(() => groupTowers(visible.filter((u) => areaOf(u) === current)), [visible, current]);
@@ -75,6 +78,22 @@ export default function ListingsPage() {
           <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> Include let and sold
         </label>
       </div>
+
+      {senders.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+          <span className="text-muted-foreground">Sent by:</span>
+          {senders.slice(0, 12).map((x) => (
+            <button
+              key={x.id}
+              type="button"
+              onClick={() => setSender(sender === x.id ? null : x.id)}
+              className={`rounded-full border px-2 py-0.5 ${sender === x.id ? 'border-primary bg-primary text-primary-foreground' : 'bg-card hover:bg-muted'}`}
+            >
+              {x.name}{x.type === 'agent' ? ' · agent' : x.type === 'owner' ? ' · owner' : ''} <span className="opacity-70">{x.count}</span>
+            </button>
+          ))}
+        </div>
+      )}
 
       <div className="flex flex-wrap gap-2">
         {areas.map((a) => (
@@ -145,7 +164,8 @@ function TowerCard({ g, towers, onFix }: {
             <ul className="divide-y rounded-md border">
               {b.units.map((u) => {
                 const price = priceOf(u);
-                const owner = u.contact_units.find((l) => l.role === 'owner' || l.role === 'poa')?.contacts ?? null;
+                const owner = u.contact_units.find((l) => l.role === 'owner' || l.role === 'poa')?.contacts ?? u.source ?? null;
+                const viaAgent = u.source && u.source.contact_type === 'agent';
                 const digits = (owner?.phone ?? '').replace(/\D/g, '');
                 return (
                   <li key={u.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-2 py-1.5 text-sm">
@@ -156,7 +176,7 @@ function TowerCard({ g, towers, onFix }: {
                     {u.status !== 'listed' && <span className="rounded bg-muted px-1.5 text-[11px] capitalize">{u.status.replace('_', ' ')}</span>}
                     {u.listing_stage && <span className="rounded bg-primary/10 px-1.5 text-[11px] text-primary">{STAGE[u.listing_stage] ?? u.listing_stage}</span>}
                     <span className="ml-auto flex items-center gap-1 text-xs text-muted-foreground">
-                      {owner?.name ?? (owner ? `+${digits}` : '')}
+                      {viaAgent ? 'via ' : ''}{owner?.name ?? (owner ? `+${digits}` : '')}
                       {digits.length >= 8 && (
                         <a href={`https://wa.me/${digits}`} target="_blank" rel="noreferrer" aria-label="WhatsApp the owner" className="hover:text-foreground">
                           <MessageCircle className="h-3.5 w-3.5" />

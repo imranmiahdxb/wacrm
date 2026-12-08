@@ -280,7 +280,7 @@ export async function fileListings(db: SupabaseClient, accountId: string, contac
       const notes = existing.notes && (existing.notes as string).includes(note) ? existing.notes : [existing.notes, note].filter(Boolean).join('\n').slice(-2000);
       await db.from('units').update({ ...facts, notes }).eq('id', existing.id);
     } else {
-      const { data: made } = await db.from('units').insert({ account_id: accountId, building: l.building, unit_no: l.unit_no, ...facts, notes: note }).select('id').single();
+      const { data: made } = await db.from('units').insert({ account_id: accountId, building: l.building, unit_no: l.unit_no, ...facts, notes: note, source_contact_id: contactId }).select('id').single();
       unitId = made?.id as string | undefined;
       if (unitId && contactType === 'owner' && l.status === 'available') {
         // The listing desk pushes it until it's live; the owner gets an update a week on.
