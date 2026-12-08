@@ -64,6 +64,9 @@ describe('today helpers', () => {
     expect(actionLine('Reply to Tee: 🔥Ask for rent, size, photos, and availability now.', 'Tee', null)).toBe('Ask for rent, size, photos, and availability now.');
     expect(actionLine('Chase Danielle for single row villa', 'Danielle', null)).toBe('Chase for single row villa');
   });
+  it('promises read as your own words', () => {
+    expect(actionLine("You told Lisa Koller you'd send La Mer options", 'Lisa Koller', null)).toBe("🤝 You said you'd send La Mer options");
+  });
   it('saidLine explains media', () => {
     expect(saidLine('They said: [message]')).toBe('They said: (a photo, file or voice note: open the chat)');
     expect(saidLine(null)).toBeNull();

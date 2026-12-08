@@ -11,6 +11,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { chaseStuckDeals, deliverNote, rematchAll, sendBrief } from './autopilot';
 import { expireStaleJobs } from './focus';
+import { runAftercare } from './aftercare';
 import { refreshOpenListings } from './listing-desk';
 import { placeUnits } from './towers';
 import { scanSharedDocs } from './deal-link';
@@ -168,6 +169,8 @@ export async function runTick(db: SupabaseClient, accountId: string, now = new D
     });
     await rematchAll(db, accountId).catch((e) => console.error('[tick] matching failed:', e));
     await chaseStuckDeals(db, accountId, now).catch((e) => console.error('[tick] stuck deals failed:', e));
+    // Owners and tenants looked after: thank-yous, check-ins, renewals, updates to quiet owners.
+    await runAftercare(db, accountId, timezone, now).catch((e) => console.error('[tick] aftercare failed:', e));
     if (s?.brief_enabled !== false) {
       const score = await loadScore(db, accountId, timezone, now).catch(() => null);
       const extra = [score ? monthLine(score) : null, expired ? `🧹 Cleared ${expired} old job${expired > 1 ? 's' : ''} nobody touched` : null].filter(Boolean) as string[];

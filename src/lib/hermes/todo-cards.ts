@@ -139,7 +139,7 @@ export function buildCards(tasks: TodoTask[], now: number, tz: string): TodoCard
 
 /** Pure: the job, said plainly (no name repeated, no fire emoji, no "Reply to X:" prefix). */
 export function actionLine(title: string, name: string | null, phone: string | null): string {
-  let t = shortTitle(title, name, phone).replace(/🔥\s*/gu, '').replace(/^Reply\s*:\s*/i, '').trim();
+  let t = shortTitle(title.replace(/^You told .+? you'd /i, "🤝 You said you'd "), name, phone).replace(/🔥\s*/gu, '').replace(/^Reply\s*:\s*/i, '').trim();
   t = t.replace(/\s{2,}/g, ' ');
   return t ? t.charAt(0).toUpperCase() + t.slice(1) : title;
 }

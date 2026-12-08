@@ -214,6 +214,8 @@ export interface BriefData {
   waiting: string[];   // people waiting on a reply / hot
   stuck: string[];
   moveIns: string[];   // move-in check-ins today
+  promises?: string[]; // what he said he'd do, due today
+  aftercare?: string[]; // owners and tenants to look after
   doneToday: number;
   openCount: number;
   tomorrowViewings: number;
@@ -224,14 +226,17 @@ export function briefText(b: BriefData): string {
   const lines: string[] = [];
   if (b.kind === 'morning') {
     lines.push(`${BRIEF_PREFIX} · morning brief`);
+    if (b.promises?.length) lines.push(`🤝 You said you'd: ${b.promises.slice(0, 6).join('; ')}${b.promises.length > 6 ? ` +${b.promises.length - 6}` : ''}`);
     lines.push(b.viewings.length ? `📍 Viewings: ${b.viewings.map((v) => `${v.time} ${v.place} (${v.who})`).join('; ')}` : '📍 No viewings booked today');
     if (b.waiting.length) lines.push(`💬 Waiting on you: ${b.waiting.slice(0, 6).join(', ')}${b.waiting.length > 6 ? ` +${b.waiting.length - 6}` : ''}`);
     if (b.stuck.length) lines.push(`⏳ Stuck deals: ${b.stuck.slice(0, 5).join(', ')}`);
     if (b.moveIns.length) lines.push(`🏠 Move-in check-ins: ${b.moveIns.join(', ')}`);
+    if (b.aftercare?.length) lines.push(`🤍 Aftercare: ${b.aftercare.slice(0, 5).join(', ')}`);
     lines.push(`${b.openCount} jobs due today. Open Hermes on your phone to swipe through.`);
   } else {
     lines.push(`${BRIEF_PREFIX} · evening wrap`);
     lines.push(`✅ ${b.doneToday} done today · ${b.openCount} still open`);
+    if (b.promises?.length) lines.push(`🤝 Promises still open: ${b.promises.slice(0, 5).join('; ')}`);
     if (b.waiting.length) lines.push(`💬 Still waiting on you: ${b.waiting.slice(0, 5).join(', ')}`);
     lines.push(b.tomorrowViewings ? `📍 Tomorrow: ${b.tomorrowViewings} viewing${b.tomorrowViewings > 1 ? 's' : ''}` : '📍 No viewings tomorrow yet');
   }
@@ -259,6 +264,8 @@ export async function sendBrief(db: SupabaseClient, accountId: string, kind: 'mo
     waiting: uniq(rows.filter((r) => r.title.startsWith('Reply to') || r.title.includes('🔥')).map(who)),
     stuck: uniq(rows.filter((r) => (r.plan_key ?? '').startsWith('stuck|')).map(who)),
     moveIns: uniq(rows.filter((r) => (r.plan_key ?? '').startsWith('movein|')).map(who)),
+    promises: rows.filter((r) => (r.plan_key ?? '').startsWith('promise|')).map((r) => r.title.replace(/^You told /, '')),
+    aftercare: uniq(rows.filter((r) => (r.plan_key ?? '').startsWith('care|')).map(who)),
     doneToday: doneToday ?? 0,
     openCount: rows.length,
     tomorrowViewings: (tomorrow ?? []).length,

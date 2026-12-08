@@ -20,6 +20,7 @@ import { generateReply } from '@/lib/ai/generate';
 import { transcript, type TranscriptRow } from './client-summary';
 import { localToUtcIso } from './tasks';
 import { agentSignature, knowHowSection } from './know-how';
+import { parsePromises, syncPromises, type Promise_ } from './promises';
 import { alertHot, hotReason } from './hot-alert';
 import { loadCorrections } from './deal-review';
 import { syncMoveIn } from './move-in';
@@ -95,6 +96,8 @@ export interface LeadInfo {
   hot: string | null;
   /** He asked this person (an agent) for a unit he doesn't have: chase them, it's not a client deal. */
   sourcing: { wanted: string; for_client: string | null; his_words?: string | null } | null;
+  /** What he told them he'd do and hasn't done yet in the chat. */
+  promises: Promise_[];
 }
 
 export function buildLeadPrompt(operatorName: string, todayLine: string, corrections: string[] = []): string {
@@ -116,6 +119,7 @@ Return ONLY JSON, no markdown:
  "deal":{"kind":"rent"|"sale","side":"landlord"|"tenant"|"buyer"|"seller","unit":"building and unit" or null,"stage":"listing"|"enquiry"|"viewing"|"offer"|"agreed"|"paperwork"|"won"|"lost","value_aed":number or null,"confidence":0-1 how sure you are of the stage} or null,
  "hot":"one short line, max 12 words, on why ${operatorName} should reply right now" or null,
  "sourcing":{"wanted":"the unit or kind of unit ${operatorName} asked them for, e.g. 'Costa Brava single row villa'","for_client":"the client it is for, if named" or null,"his_words":"${operatorName}'s own message asking for it, copied exactly"} or null,
+ "promises":[{"what":"what ${operatorName} said he'd do for them, short, e.g. 'send 2 bed options in La Mer'","due":"YYYY-MM-DD HH:mm, or YYYY-MM-DD, if he gave a time or day, else null","his_words":"his message saying it, copied exactly"}],
  "listings":[{"building":"...","unit_no":"...","beds":number or null (0 = studio),"size_sqft":number or null,"rent_aed":yearly number or null,"price_aed":number or null,"furnished":true|false|null,"cheques":number or null,"available_from":"YYYY-MM-DD" or null,"status":"available"|"let"|"sold"}]}
 
 Viewings: "place" is the building and unit number (e.g. "Burj Crown 2304"); if the unit isn't named in the chat, use the building or the listing they enquired about. Never write "this unit" or "the place".
@@ -127,6 +131,7 @@ Listing: "listing" is for an owner/landlord/seller (side "landlord"/"seller") wh
 Stages after an offer: "agreed" = the owner/landlord accepted price and terms (cheques, start date). "paperwork" ONLY when the contract, Ejari, MOU or Form F is actually being drafted, sent or signed, or cheques/deposit are being collected. "lost" ONLY when they stopped (not looking any more, went with another agent, renewed where they are). If their offer was rejected or the unit went to someone else but they are still looking, the stage is "enquiry" again: they are still a lead and need another unit. A rejected offer followed by a higher one is still "offer" at the new figure. When this person is the landlord or owner (side "landlord"/"seller"), the offers in the chat are tenants' or buyers' offers on THEIR unit: one they turn down does not make them a lead, and "65k rejected, 70k on 2 cheques accepted" is "agreed" at 70000. value_aed = the offered or agreed annual rent (or price), not their budget, once there is an offer. unit: always give building and unit number if they appear anywhere in the chat.
 confidence: 0.9+ when the chat says it plainly; under 0.8 when you are inferring (unclear who accepted, figures that could be a budget or an offer, a deal mentioned in passing).
 Sourcing: when ${operatorName} is the one asking THIS person (usually another agent) for a unit or stock he doesn't have ("do you have anything in Costa Brava?", "any 2BR in Forte available?"), fill "sourcing", and "deal" is null: this person is a supplier, not his client, and their unit isn't his client's offer. Their reply with units still goes in "listings". Sourcing is ONLY when ${operatorName} himself wrote the request (copy his exact words into "his_words"). It is null when THEY ask him for a unit (even an agent asking for their client: that is a co-broke lead), when an owner offers him their unit, and when a client tells him what they want.
+Promises: everything ${operatorName} told THIS person he would do that the chat does not show he has done yet: send options/details/photos/the contract, check with the owner or landlord and come back, call them, arrange or confirm a viewing, get keys or documents, keep them posted. Only his own commitments (never theirs), only ones still owed: if a later message of his shows it done (he sent the options, came back with the answer), leave it out. "tomorrow"/"tonight"/"Sunday" become real dates from the message date; "tonight" = 20:00. Empty list if none.
 Listings: only specific units with a building AND a unit number that someone shared (an owner offering their unit, an agent sending one, or ${operatorName} sending options). Prices in AED as plain numbers (130k = 130000).
 Only what the chat says. Never invent numbers, names, dates or units. Use [] and null when unknown.${corrections.length ? `\n\n${operatorName} has corrected where you filed deals before. Learn from it (same kind of chat, same answer):\n${corrections.join('\n')}` : ''}`;
 }
@@ -198,6 +203,7 @@ export function parseLeadInfo(raw: string, links: PortalLink[]): LeadInfo | null
     deal: parseDeal(j.deal),
     listings: parseListings(j.listings),
     sourcing: parseSourcing(j.sourcing),
+    promises: parsePromises(j.promises),
     hot: str(j.hot, 120),
   };
 }
@@ -386,6 +392,13 @@ export async function analyzeLead(
           areas: info.areas, buildings: info.buildings, bedrooms: info.bedrooms, budget: info.budget, move_in: info.move_in, other: info.other,
         }).catch((e) => console.error('[hermes/lead] requirement:', e));
       }
+    }
+    // What he said he'd do: a job each, due when he said; ticked off once the chat shows it done.
+    if (type !== 'other') {
+      const promises = info.promises.filter((p) => !p.his_words || heAsked(p.his_words, chat));
+      const mine = chat.filter((m) => m.sender_type !== 'customer').map((m) => Date.parse(m.created_at)).filter(Number.isFinite);
+      await syncPromises(db, accountId, contactId, who, promises, { timezone: opts.timezone, now, lastFromHimAt: mine.length ? Math.max(...mine) : null })
+        .catch((e) => console.error('[hermes/lead] promises:', e));
     }
     // Rental enquiry: keep on top of it against the move-in date.
     if (info.purpose === 'rent' && (type === 'tenant' || type === null)) {
