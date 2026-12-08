@@ -3341,5 +3341,19 @@
     "liveDone": "게시됨! 보낼 고객 {count}명이 할 일에 추가됨",
     "ticked": "체크됨",
     "failed": "저장하지 못했습니다"
+  },
+  "Playbook": {
+    "title": "일하는 방식",
+    "desc": "Hermes가 매주 메시지에서 업무 방식을 배우고 다음 단계를 제안할 때 따릅니다. 직접 정한 규칙이 항상 우선입니다.",
+    "yourRules": "나의 규칙",
+    "rulesPlaceholder": "예: 게시 전 항상 Form A 서명 받기.",
+    "save": "저장",
+    "saved": "저장됨",
+    "showLearnt": "배운 내용 보기",
+    "hideLearnt": "숨기기",
+    "notYet": "아직 학습 전입니다.",
+    "relearn": "지금 다시 학습",
+    "relearning": "곧 다시 학습합니다",
+    "failed": "저장하지 못했습니다"
   }
 }

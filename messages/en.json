@@ -3341,5 +3341,19 @@
     "liveDone": "Live! {count} clients to send it to are in your jobs",
     "ticked": "Ticked",
     "failed": "Couldn't save that"
+  },
+  "Playbook": {
+    "title": "How you work",
+    "desc": "Hermes learns your process from your messages each week (how you take a listing live, handle enquiries, viewings, offers, contracts) and follows it when it suggests next steps. Your own rules below always win.",
+    "yourRules": "Your rules",
+    "rulesPlaceholder": "e.g. Always get Form A signed before listing. Send 3 options max per enquiry. Ask for move-in date first. Viewings only after 4pm on weekdays.",
+    "save": "Save",
+    "saved": "Saved. Hermes will follow these",
+    "showLearnt": "Show what Hermes has learnt",
+    "hideLearnt": "Hide",
+    "notYet": "Not learnt yet. It will be ready within the next hour.",
+    "relearn": "Relearn now",
+    "relearning": "Relearning on the next check (within 10 minutes)",
+    "failed": "Couldn't save that"
   }
 }

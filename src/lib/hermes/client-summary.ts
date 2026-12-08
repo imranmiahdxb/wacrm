@@ -12,6 +12,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { loadAiConfig } from '@/lib/ai/config';
 import { generateReply } from '@/lib/ai/generate';
+import { playbookSection } from './playbook';
 
 export const SUMMARY_MESSAGES = 150;
 /** Refresh after this many new messages, or when it's this old and anything changed. */
@@ -97,7 +98,7 @@ export async function refreshClientSummary(
     const today = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: opts.timezone });
     const result = await generateReply({
       config,
-      systemPrompt: buildSummaryPrompt(opts.operatorName, today),
+      systemPrompt: buildSummaryPrompt(opts.operatorName, today) + (await playbookSection(db, accountId, opts.operatorName).catch(() => '')),
       messages: [
         {
           role: 'user',

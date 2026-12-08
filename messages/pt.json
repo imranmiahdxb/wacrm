@@ -3341,5 +3341,19 @@
     "liveDone": "Publicado! {count} clientes para enviar nas suas tarefas",
     "ticked": "Marcado",
     "failed": "Não foi possível guardar"
+  },
+  "Playbook": {
+    "title": "Como trabalha",
+    "desc": "O Hermes aprende o seu processo pelas suas mensagens todas as semanas e segue-o nos próximos passos. As suas regras ganham sempre.",
+    "yourRules": "As suas regras",
+    "rulesPlaceholder": "ex. Sempre Form A assinado antes de publicar.",
+    "save": "Guardar",
+    "saved": "Guardado",
+    "showLearnt": "Ver o que aprendeu",
+    "hideLearnt": "Ocultar",
+    "notYet": "Ainda não aprendido.",
+    "relearn": "Reaprender agora",
+    "relearning": "A reaprender em breve",
+    "failed": "Não foi possível guardar"
   }
 }

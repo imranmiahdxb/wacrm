@@ -9,6 +9,7 @@
 import { useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { useTranslations } from 'next-intl';
+import { PlaybookPanel } from './playbook-panel';
 import { toast } from 'sonner';
 import { CheckCircle2, Copy, Smartphone, WifiOff } from 'lucide-react';
 import { useReaderStatus } from '@/components/hermes/use-reader-status';
@@ -91,6 +92,8 @@ export function LinkedWhatsAppPanel() {
           <li>{t('how4')}</li>
         </ul>
       </div>
+
+      <PlaybookPanel />
 
       <div className="space-y-2 rounded-lg border p-4 text-sm">
         <div className="flex items-center justify-between gap-3">

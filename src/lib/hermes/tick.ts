@@ -12,6 +12,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { chaseStuckDeals, deliverNote, rematchAll, sendBrief } from './autopilot';
 import { expireStaleJobs } from './focus';
 import { refreshOpenListings } from './listing-desk';
+import { needsPlaybook, refreshPlaybook } from './playbook';
 import { loadScore, monthLine, weekPlanText } from './scoreboard';
 import { autoSortContact } from './auto-sort';
 import { refreshClientSummary } from './client-summary';
@@ -38,7 +39,7 @@ export interface TickResult {
 export async function runTick(db: SupabaseClient, accountId: string, now = new Date()): Promise<TickResult> {
   const { data: s } = await db
     .from('assistant_settings')
-    .select('operator_name, timezone, last_sweep_on, last_wrap_on, brief_enabled')
+    .select('operator_name, timezone, last_sweep_on, last_wrap_on, brief_enabled, playbook_at')
     .eq('account_id', accountId)
     .maybeSingle();
   const operatorName = (s?.operator_name as string | undefined) ?? 'Imran';
@@ -71,6 +72,12 @@ export async function runTick(db: SupabaseClient, accountId: string, now = new D
   }
   if (needsStyleRefresh(await loadStyleProfile(db, accountId), now)) {
     await refreshStyleProfile(db, accountId, operatorName, now).catch((e) => console.error('[tick] style refresh failed:', e));
+    return { sorted: 0, sweep: null };
+  }
+  // How he works: relearnt weekly from his messages (a big read, so it gets the tick to itself).
+  if (needsPlaybook(s?.playbook_at as string | null, now)) {
+    await refreshPlaybook(db, accountId, operatorName, now).catch((e) => console.error('[tick] playbook failed:', e));
+    await db.from('assistant_settings').update({ playbook_at: now.toISOString() }).eq('account_id', accountId).is('playbook_at', null);
     return { sorted: 0, sweep: null };
   }
 
