@@ -237,6 +237,8 @@ export function planViewings(
     if (Date.parse(localToUtcIso(v.date, '23:59', ctx.timezone)) < ctx.now.getTime()) continue; // that day has passed
     const confirmKey = `${key}|confirm`;
     if (existing.some((e) => e.viewing_key === confirmKey)) continue;
+    // One "confirm the time" job per person is enough, however many places were talked about.
+    if (existing.some((e) => e.status === 'open' && (e.viewing_key ?? '').endsWith('|confirm')) || plan.create.some((c) => c.key.endsWith('|confirm'))) continue;
     plan.create.push({
       key: confirmKey, title: `Confirm viewing time: ${v.place}`, due_at: new Date(ctx.now.getTime() + 3600_000).toISOString(), priority: 2,
       reason: `${ctx.who} talked about viewing ${v.place}${v.time ? ` around ${v.date} ${v.time}` : ` on ${v.date}`}, but no time is agreed yet. ${ctx.details}`.trim(), after: true,

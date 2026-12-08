@@ -123,3 +123,14 @@ describe('planViewings and his own changes', () => {
     expect(plan.update.map((u) => u.id)).toContain('a');
   });
 });
+
+describe('planViewings confirm follow-ups', () => {
+  it('books only one "confirm the time" job per person', () => {
+    const ctx = { timezone: 'Asia/Dubai', now: new Date('2026-12-06T10:00:00Z'), who: 'Shakira', details: '' };
+    const a = { place: 'Downtown', date: '2026-12-09', time: null, status: 'proposed' as const };
+    const b = { place: 'Downtown short-term options', date: '2026-12-09', time: null, status: 'proposed' as const };
+    expect(planViewings([a, b], [], ctx).create.filter((c) => c.key.endsWith('|confirm'))).toHaveLength(1);
+    const open = [{ id: 'x', viewing_key: `${viewingKey(a)}|confirm`, due_at: '2026-12-06T11:00:00Z', status: 'open', title: 'Confirm viewing time: Downtown' }];
+    expect(planViewings([b], open, ctx).create.filter((c) => c.key.endsWith('|confirm'))).toHaveLength(0);
+  });
+});
