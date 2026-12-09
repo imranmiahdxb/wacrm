@@ -4,7 +4,7 @@ import { checkInput, correctionLines, statusFor } from './deal-review';
 describe('checkInput', () => {
   it('accepts right, not a deal, and a real stage to move to', () => {
     expect(checkInput({ verdict: 'right' })).toEqual({ verdict: 'right' });
-    expect(checkInput({ verdict: 'not_deal' })).toEqual({ verdict: 'not_deal' });
+    expect(checkInput({ verdict: 'not_deal' })).toEqual({ verdict: 'not_deal', because: 'other' });
     expect(checkInput({ verdict: 'move', kind: 'sale', stage: 'MOU / Form F' })).toEqual({ verdict: 'move', kind: 'sale', stage: 'MOU / Form F' });
   });
   it('refuses made-up stages and verdicts', () => {
@@ -33,5 +33,15 @@ describe('correctionLines', () => {
       '- Dana: Hermes filed it as Leasing · Viewing; Imran said it is NOT a deal.',
       '- Rory: Hermes filed it as Leasing · Offer; Imran moved it to Sales · Offer.',
     ]);
+  });
+});
+
+describe('checkInput extras', () => {
+  it('keeps a corrected value and unit, and the not-a-deal reason', () => {
+    expect(checkInput({ verdict: 'right', value: 70000, unit: 'Act Two 901' })).toEqual({ verdict: 'right', value: 70000, unit: 'Act Two 901' });
+    expect(checkInput({ verdict: 'not_deal', because: 'agent' })).toEqual({ verdict: 'not_deal', because: 'agent' });
+    expect(checkInput({ verdict: 'not_deal', because: 'nonsense' })).toEqual({ verdict: 'not_deal', because: 'other' });
+    expect(checkInput({ verdict: 'move', kind: 'rent', stage: 'Listing appointment' })).toEqual({ verdict: 'move', kind: 'rent', stage: 'Listing appointment', value: undefined, unit: undefined });
+    expect(checkInput({ verdict: 'right', value: -5 })).toEqual({ verdict: 'right', value: undefined, unit: undefined });
   });
 });

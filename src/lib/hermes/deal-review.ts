@@ -5,7 +5,7 @@
 // ============================================================
 
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { ensurePipeline, PIPELINES, type DealKind } from './deal-desk';
+import { ensurePipeline, INTAKE_STAGE, PIPELINES, type DealKind } from './deal-desk';
 import { learnFromCorrection } from './know-how';
 import { excerptOf } from './type-lessons';
 
@@ -17,7 +17,16 @@ export interface ReviewInput {
   kind?: DealKind;
   /** For "move": a stage name from that pipeline. */
   stage?: string;
+  /** He corrected the value or the unit while checking. */
+  value?: number;
+  unit?: string;
+  /** For "not_deal": who this person really is. */
+  because?: NotDealBecause;
 }
+
+/** Why a chat isn't a deal: fixes the contact too, so Hermes doesn't file it again. */
+export type NotDealBecause = 'agent' | 'personal' | 'advert' | 'other';
+export const BECAUSE: NotDealBecause[] = ['agent', 'personal', 'advert', 'other'];
 
 type Result = { ok: true } | { ok: false; error: string; status: number };
 
@@ -25,12 +34,18 @@ type Result = { ok: true } | { ok: false; error: string; status: number };
 export function checkInput(x: unknown): ReviewInput | null {
   if (!x || typeof x !== 'object') return null;
   const r = x as Record<string, unknown>;
-  if (r.verdict === 'right' || r.verdict === 'not_deal') return { verdict: r.verdict };
+  const value = typeof r.value === 'number' && Number.isFinite(r.value) && r.value >= 0 && r.value < 1e10 ? Math.round(r.value) : undefined;
+  const unit = typeof r.unit === 'string' && r.unit.trim() ? r.unit.trim().slice(0, 80) : undefined;
+  if (r.verdict === 'right') return { verdict: 'right', value, unit };
+  if (r.verdict === 'not_deal') {
+    const because = BECAUSE.includes(r.because as NotDealBecause) ? (r.because as NotDealBecause) : 'other';
+    return { verdict: 'not_deal', because };
+  }
   if (r.verdict !== 'move') return null;
   const kind = r.kind === 'rent' || r.kind === 'sale' ? r.kind : null;
   const stage = typeof r.stage === 'string' ? r.stage : null;
-  if (!kind || !stage || !PIPELINES[kind].stages.includes(stage)) return null;
-  return { verdict: 'move', kind, stage };
+  if (!kind || !stage || !(PIPELINES[kind].stages.includes(stage) || stage === INTAKE_STAGE)) return null;
+  return { verdict: 'move', kind, stage, value, unit };
 }
 
 /** Pure: the status a stage means. */
@@ -50,22 +65,41 @@ export async function reviewDeal(db: SupabaseClient, accountId: string, dealId: 
   const contactId = deal.contact_id as string | null;
   let after = before;
 
+  const facts: Record<string, unknown> = {
+    ...(input.value !== undefined ? { value: input.value } : {}),
+    ...(input.unit ? { unit_label: input.unit } : {}),
+  };
   if (input.verdict === 'right') {
-    await db.from('deals').update({ hermes_check: null, confirmed_at: now.toISOString() }).eq('id', dealId);
+    await db.from('deals').update({ ...facts, hermes_check: null, confirmed_at: now.toISOString() }).eq('id', dealId);
   } else if (input.verdict === 'not_deal') {
     after = 'not a deal';
     // Close its check card first: deleting the deal only clears the task's deal_id.
     await db.from('tasks').update({ status: 'done', completed_at: now.toISOString() }).eq('account_id', accountId).eq('deal_id', dealId).eq('status', 'open');
     await db.from('deals').delete().eq('id', dealId);
-    if (contactId) await db.from('contacts').update({ not_a_deal: true }).eq('account_id', accountId).eq('id', contactId);
+    if (contactId) {
+      const because = input.because ?? 'other';
+      after = { agent: 'not a deal: an agent (sending or sourcing units)', personal: 'not a deal: personal', advert: 'not a deal: an advert or bot', other: 'not a deal' }[because];
+      const who: Record<string, unknown> =
+        because === 'agent' ? { contact_type: 'agent', type_source: 'imran', type_recheck: false }
+        : because === 'personal' ? { contact_type: 'other', type_source: 'imran', type_recheck: false }
+        : because === 'advert' ? { contact_type: 'other', type_source: 'imran', type_recheck: false, ignored: true, do_not_contact: true }
+        : {};
+      await db.from('contacts').update({ not_a_deal: true, ...who }).eq('account_id', accountId).eq('id', contactId);
+      if (because === 'advert') {
+        await db.from('tasks').update({ status: 'cancelled', completed_at: now.toISOString() }).eq('account_id', accountId).eq('contact_id', contactId).in('status', ['open', 'snoozed']);
+      }
+    }
   } else {
     const { data: acct } = await db.from('accounts').select('owner_user_id').eq('id', accountId).maybeSingle();
     const pipe = acct?.owner_user_id ? await ensurePipeline(db, accountId, acct.owner_user_id as string, input.kind!) : null;
     if (!pipe) return { ok: false, error: 'Pipeline not found', status: 500 };
     const idx = PIPELINES[input.kind!].stages.indexOf(input.stage!);
+    const stageId = input.stage === INTAKE_STAGE ? pipe.intake : pipe.stages[idx];
+    if (!stageId) return { ok: false, error: 'Stage not found', status: 500 };
     after = `${PIPELINES[input.kind!].name} · ${input.stage}`;
     await db.from('deals').update({
-      pipeline_id: pipe.id, stage_id: pipe.stages[idx], status: statusFor(input.kind!, input.stage!),
+      ...facts,
+      pipeline_id: pipe.id, stage_id: stageId, status: input.stage === INTAKE_STAGE ? 'open' : statusFor(input.kind!, input.stage!),
       hermes_check: null, confirmed_at: now.toISOString(), updated_at: now.toISOString(),
     }).eq('id', dealId);
   }

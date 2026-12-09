@@ -46,6 +46,8 @@ export interface DealSignal {
   value_aed: number | null;
   /** The reader's certainty about the stage (0-1). Under ASK_BELOW, Imran is asked to check. */
   confidence: number;
+  /** The bit of the chat it read this from, shown when he's asked to check. */
+  why?: string | null;
 }
 
 /** Below this, a filed or moved deal gets a "Check deal" card; above it, Hermes just files it. */
@@ -105,7 +107,8 @@ export function parseDeal(raw: unknown): DealSignal | null {
   const side = ['landlord', 'tenant', 'buyer', 'seller'].includes(d.side as string) ? (d.side as DealSignal['side']) : null;
   const value = typeof d.value_aed === 'number' && d.value_aed > 1000 ? Math.round(d.value_aed) : null;
   const confidence = typeof d.confidence === 'number' && d.confidence >= 0 && d.confidence <= 1 ? d.confidence : 0.5;
-  return { kind, side, unit: typeof d.unit === 'string' && d.unit.trim() ? d.unit.trim().slice(0, 120) : null, stage, value_aed: value, confidence };
+  const why = typeof d.why === 'string' && d.why.trim() ? d.why.trim().slice(0, 240) : null;
+  return { kind, side, unit: typeof d.unit === 'string' && d.unit.trim() ? d.unit.trim().slice(0, 120) : null, stage, value_aed: value, confidence, why };
 }
 
 export function parseListings(raw: unknown): ListingSignal[] {
@@ -208,6 +211,7 @@ export async function fileDeal(db: SupabaseClient, accountId: string, contactId:
       patch.stage_id = pipe.stages[next.index];
       patch.status = next.status;
       if (deal.confidence < ASK_BELOW) patch.hermes_check = 'pending';
+      if (deal.why) patch.hermes_why = deal.why;
     }
     if (deal.value_aed && (!Number(open.value) || (next && ['offer', 'agreed', 'paperwork'].includes(deal.stage)))) patch.value = deal.value_aed;
     if (deal.unit) {
@@ -231,7 +235,7 @@ export async function fileDeal(db: SupabaseClient, accountId: string, contactId:
   const { data: made } = await db.from('deals').insert({
     account_id: accountId, user_id: acct.owner, pipeline_id: pipe.id, stage_id: pipe.stages[next.index],
     contact_id: contactId, conversation_id: conversationId, title, value: deal.value_aed ?? 0,
-    currency: acct.currency, status: next.status, notes: 'Opened by Hermes from the WhatsApp chat.', hermes_check: deal.confidence < ASK_BELOW ? 'pending' : null,
+    currency: acct.currency, status: next.status, notes: 'Opened by Hermes from the WhatsApp chat.', hermes_check: deal.confidence < ASK_BELOW ? 'pending' : null, hermes_why: deal.why ?? null,
     unit_label: deal.unit ?? null,
   }).select('id').single();
   if (made) await afterDealChange(db, accountId, made.id as string);

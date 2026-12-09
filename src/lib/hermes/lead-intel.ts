@@ -116,7 +116,7 @@ Return ONLY JSON, no markdown:
  "other":"anything else they need (pets, parking, view, floor)" or null,
  "wants_other_options":true if they asked about or are open to other properties than the one they enquired about,
  "viewings":[{"date":"YYYY-MM-DD","time":"HH:mm" or null,"place":"building and unit, or what is being viewed","status":"proposed"|"confirmed"|"cancelled"|"done"}],
- "deal":{"kind":"rent"|"sale","side":"landlord"|"tenant"|"buyer"|"seller","unit":"building and unit" or null,"stage":"listing"|"enquiry"|"viewing"|"offer"|"agreed"|"paperwork"|"won"|"lost","value_aed":number or null,"confidence":0-1 how sure you are of the stage} or null,
+ "deal":{"kind":"rent"|"sale","side":"landlord"|"tenant"|"buyer"|"seller","unit":"building and unit" or null,"stage":"listing"|"enquiry"|"viewing"|"offer"|"agreed"|"paperwork"|"won"|"lost","value_aed":number or null,"confidence":0-1 how sure you are of the stage,"why":"the words in the chat that show this stage and figure, quoted short, with who said them, e.g. 'Owner: 70k on 2 cheques is fine'"} or null,
  "hot":"one short line, max 12 words, on why ${operatorName} should reply right now" or null,
  "sourcing":{"wanted":"the unit or kind of unit ${operatorName} asked them for, e.g. 'Costa Brava single row villa'","for_client":"the client it is for, if named" or null,"his_words":"${operatorName}'s own message asking for it, copied exactly"} or null,
  "promises":[{"what":"what ${operatorName} said he'd do for them, short, e.g. 'send 2 bed options in La Mer'","due":"YYYY-MM-DD HH:mm, or YYYY-MM-DD, if he gave a time or day, else null","his_words":"his message saying it, copied exactly"}],

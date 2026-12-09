@@ -420,6 +420,9 @@ export interface Deal {
   next_job?: { title: string; due_at: string | null; when?: string | null } | null;
   /** Building and unit the deal is on (Hermes fills it from the chat). */
   unit_label?: string | null;
+  /** Why Hermes filed or moved it: the words in the chat it read. */
+  hermes_why?: string | null;
+  hermes_check?: string | null;
   /** How long ago the last message was, worked out when the board loaded. */
   chat_ago?: string | null;
   stage?: PipelineStage;

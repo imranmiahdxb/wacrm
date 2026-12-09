@@ -36,7 +36,7 @@ describe('nextStage', () => {
 describe('parseDeal and parseListings', () => {
   it('keeps a valid deal', () => {
     expect(parseDeal({ kind: 'rent', side: 'tenant', unit: 'Burj Crown 2304', stage: 'offer', value_aed: 125000 }))
-      .toEqual({ kind: 'rent', side: 'tenant', unit: 'Burj Crown 2304', stage: 'offer', value_aed: 125000, confidence: 0.5 });
+      .toEqual({ kind: 'rent', side: 'tenant', unit: 'Burj Crown 2304', stage: 'offer', value_aed: 125000, confidence: 0.5, why: null });
     expect(parseDeal({ kind: 'lease', stage: 'offer' })).toBeNull();
     expect(parseDeal(null)).toBeNull();
   });
