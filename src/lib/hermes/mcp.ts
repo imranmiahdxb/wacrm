@@ -1,0 +1,197 @@
+// ============================================================
+// Hermes over MCP: an outside AI (Grok, Claude…) with a key can look
+// things up in Hermes and send WhatsApp messages as Imran, through the
+// same protected path Hermes uses (reader on his Mac, people who have
+// messaged him only, never do-not-contact, 20/hour and 60/day, human
+// pace, never mentioning White & Co). Plain
+// JSON-RPC over HTTP (MCP "streamable HTTP", stateless, JSON replies).
+// ============================================================
+
+import { createHash, randomBytes } from 'node:crypto';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { agentSend } from './agent-send';
+import { ManualSendError } from './reply-outbox';
+
+export const PROTOCOL = '2025-06-18';
+
+export function newKey(): { key: string; hash: string; prefix: string } {
+  const key = `hk_${randomBytes(24).toString('base64url')}`;
+  return { key, hash: hashKey(key), prefix: key.slice(0, 7) };
+}
+export const hashKey = (key: string) => createHash('sha256').update(key).digest('hex');
+
+type Args = Record<string, unknown>;
+const str = (a: Args, k: string) => (typeof a[k] === 'string' ? (a[k] as string).trim() : '');
+const num = (a: Args, k: string, d: number, max: number) => {
+  const n = Number(a[k]);
+  return Number.isFinite(n) && n > 0 ? Math.min(Math.floor(n), max) : d;
+};
+const clean = (s: string) => s.replace(/[%_,()]/g, ' ').trim();
+
+export const TOOLS = [
+  { name: 'today', description: "Imran's open jobs that are due now or today, most important first: who, what to do, why, and Hermes's draft reply.", inputSchema: { type: 'object', properties: {} } },
+  { name: 'promises', description: 'Everything Imran told someone he would do and has not done yet, with when it is due.', inputSchema: { type: 'object', properties: {} } },
+  { name: 'find_contacts', description: 'Find people by name or phone: their type (tenant, owner, agent…), what they want, and when they last messaged.', inputSchema: { type: 'object', properties: { query: { type: 'string', description: 'Name or part of a phone number' } }, required: ['query'] } },
+  { name: 'read_chat', description: "Read the latest WhatsApp messages with one person (name or phone). 'them' is the contact, 'Imran' is him.", inputSchema: { type: 'object', properties: { contact: { type: 'string', description: 'Name or phone' }, limit: { type: 'number', description: 'Messages, default 30, max 100' } }, required: ['contact'] } },
+  { name: 'search_messages', description: 'Search all WhatsApp chats for words (a building, a unit, a name, a price).', inputSchema: { type: 'object', properties: { query: { type: 'string' }, days: { type: 'number', description: 'How far back, default 30, max 365' } }, required: ['query'] } },
+  { name: 'pipeline', description: 'Open deals: stage, value, unit, tenant/buyer and owner, and the next job. Optional stage filter (e.g. Viewing, Offer, Agreed).', inputSchema: { type: 'object', properties: { stage: { type: 'string' } } } },
+  { name: 'listings', description: 'Units Hermes has picked up, by area, tower and bedrooms, with rent or price and who sent them. All filters optional.', inputSchema: { type: 'object', properties: { area: { type: 'string', description: 'e.g. Downtown Dubai, La Mer, Mina Rashid & Maritime City' }, tower: { type: 'string' }, beds: { type: 'number' }, include_let: { type: 'boolean' } } } },
+  { name: 'send_message', description: "Send a WhatsApp message as Imran to someone who has messaged him before (name or phone). It goes out through his phone at a human pace. Write as Imran: short, warm, professional. Never mention White & Co. Confirm the exact text with Imran before sending.", inputSchema: { type: 'object', properties: { contact: { type: 'string', description: 'Name or phone of someone he already chats with' }, text: { type: 'string', description: 'The message, exactly as it should go out' } }, required: ['contact', 'text'] } },
+  { name: 'mark_job_done', description: "Tick off one of Imran's open jobs for a person once it's handled (e.g. after sending the reply). Give the person and words from the job title.", inputSchema: { type: 'object', properties: { contact: { type: 'string' }, job: { type: 'string', description: 'Words from the job title' } }, required: ['contact', 'job'] } },
+  { name: 'jobs_for', description: 'Open jobs for one person (name or phone).', inputSchema: { type: 'object', properties: { contact: { type: 'string' } }, required: ['contact'] } },
+] as const;
+
+async function findContact(db: SupabaseClient, accountId: string, q: string) {
+  const digits = q.replace(/\D/g, '');
+  let query = db.from('contacts').select('id, name, phone, contact_type, temperature, lead_info, ai_summary').eq('account_id', accountId);
+  query = digits.length >= 6 ? query.ilike('phone', `%${digits}%`) : query.ilike('name', `%${clean(q)}%`);
+  const { data } = await query.order('updated_at', { ascending: false }).limit(5);
+  return (data ?? []) as Array<{ id: string; name: string | null; phone: string; contact_type: string | null; temperature: string | null; lead_info: Record<string, unknown> | null; ai_summary: string | null }>;
+}
+
+const label = (c: { name: string | null; phone: string } | null | undefined) => (c ? c.name || `+${c.phone}` : '?');
+
+export async function runTool(db: SupabaseClient, accountId: string, name: string, a: Args): Promise<unknown> {
+  const now = new Date();
+  switch (name) {
+    case 'today': {
+      const end = new Date(now.getTime() + 24 * 3600_000).toISOString();
+      const { data } = await db.from('tasks').select('title, reason, draft_message, due_at, priority, plan_key, contact:contacts(name, phone)')
+        .eq('account_id', accountId).in('status', ['open', 'snoozed']).lte('due_at', end).order('priority').order('due_at').limit(40);
+      return (data ?? []).map((t) => ({ who: label(t.contact as never), job: t.title, why: t.reason, draft_reply: t.draft_message, due: t.due_at, promise: String(t.plan_key ?? '').startsWith('promise|') || undefined }));
+    }
+    case 'promises': {
+      const { data } = await db.from('tasks').select('title, reason, due_at, contact:contacts(name, phone)')
+        .eq('account_id', accountId).in('status', ['open', 'snoozed']).like('plan_key', 'promise|%').order('due_at').limit(50);
+      return (data ?? []).map((t) => ({ who: label(t.contact as never), promise: t.title, said: t.reason, due: t.due_at }));
+    }
+    case 'find_contacts': {
+      const q = str(a, 'query');
+      if (!q) return { error: 'query needed' };
+      return (await findContact(db, accountId, q)).map((c) => ({ name: c.name, phone: c.phone, type: c.contact_type, temperature: c.temperature, wants: c.lead_info, summary: c.ai_summary }));
+    }
+    case 'read_chat': {
+      const [c] = await findContact(db, accountId, str(a, 'contact'));
+      if (!c) return { error: 'No one found by that name or number' };
+      const { data: convs } = await db.from('conversations').select('id').eq('account_id', accountId).eq('contact_id', c.id);
+      const ids = (convs ?? []).map((x) => x.id as string);
+      if (!ids.length) return { contact: label(c), messages: [] };
+      const { data } = await db.from('messages').select('sender_type, content_text, content_type, created_at').in('conversation_id', ids)
+        .order('created_at', { ascending: false }).limit(num(a, 'limit', 30, 100));
+      return {
+        contact: label(c), type: c.contact_type,
+        messages: (data ?? []).reverse().map((m) => ({ from: m.sender_type === 'customer' ? 'them' : 'Imran', at: m.created_at, text: m.content_text ?? `[${m.content_type}]` })),
+      };
+    }
+    case 'search_messages': {
+      const q = clean(str(a, 'query'));
+      if (q.length < 2) return { error: 'query needed' };
+      const since = new Date(now.getTime() - num(a, 'days', 30, 365) * 86400_000).toISOString();
+      const { data } = await db.from('messages').select('sender_type, content_text, created_at, conversation:conversations!inner(account_id, contact:contacts(name, phone))')
+        .eq('conversation.account_id', accountId).ilike('content_text', `%${q}%`).gte('created_at', since).order('created_at', { ascending: false }).limit(30);
+      return (data ?? []).map((m) => ({ who: label((m.conversation as unknown as { contact: { name: string | null; phone: string } | null })?.contact), from: m.sender_type === 'customer' ? 'them' : 'Imran', at: m.created_at, text: m.content_text }));
+    }
+    case 'pipeline': {
+      const { data } = await db.from('deals')
+        .select('title, value, currency, unit_label, contact_id, stage:pipeline_stages(name), pipeline:pipelines(name), contact:contacts!deals_contact_id_fkey(name, phone), owner:contacts!deals_counterparty_contact_id_fkey(name, phone)')
+        .eq('account_id', accountId).eq('status', 'open').order('updated_at', { ascending: false }).limit(150);
+      const want = str(a, 'stage').toLowerCase();
+      return (data ?? [])
+        .filter((d) => !want || ((d.stage as unknown as { name: string } | null)?.name ?? '').toLowerCase().includes(want))
+        .map((d) => ({
+          pipeline: (d.pipeline as unknown as { name: string } | null)?.name, stage: (d.stage as unknown as { name: string } | null)?.name,
+          who: label(d.contact as never), owner: d.owner ? label(d.owner as never) : undefined, unit: d.unit_label, value: d.value, currency: d.currency, title: d.title,
+        }));
+    }
+    case 'listings': {
+      let q = db.from('units').select('building, unit_no, layout, beds, size_sqft, status, asking_rent, asking_price, furnished, tower:towers(name, area), source:contacts!units_source_contact_id_fkey(name, phone, contact_type)')
+        .eq('account_id', accountId);
+      if (a.include_let !== true) q = q.in('status', ['listed', 'vacant', 'off_plan']);
+      if (typeof a.beds === 'number') q = q.eq('beds', a.beds);
+      const { data } = await q.limit(500);
+      const area = str(a, 'area').toLowerCase();
+      const tower = str(a, 'tower').toLowerCase();
+      return (data ?? []).filter((u) => {
+        const t = u.tower as unknown as { name: string; area: string | null } | null;
+        return (!area || (t?.area ?? '').toLowerCase().includes(area)) && (!tower || `${t?.name ?? ''} ${u.building}`.toLowerCase().includes(tower));
+      }).slice(0, 100).map((u) => {
+        const t = u.tower as unknown as { name: string; area: string | null } | null;
+        const s = u.source as unknown as { name: string | null; phone: string; contact_type: string | null } | null;
+        return { area: t?.area ?? null, tower: t?.name ?? u.building, unit: u.unit_no, layout: u.layout, beds: u.beds, sqft: u.size_sqft, status: u.status, rent: u.asking_rent, price: u.asking_price, furnished: u.furnished, sent_by: s ? `${label(s)}${s.contact_type ? ` (${s.contact_type})` : ''}` : null };
+      });
+    }
+    case 'send_message': {
+      const text = str(a, 'text');
+      if (!text) return { error: 'text needed' };
+      if (text.length > 2000) return { error: 'Too long for one WhatsApp message (2000 characters max)' };
+      if (/white\s*(&|and)\s*(co|white)/i.test(text)) return { error: 'Client messages never mention White & Co. Reword it without the company name.' };
+      const matches = await findContact(db, accountId, str(a, 'contact'));
+      if (!matches.length) return { error: 'No one found by that name or number' };
+      const exact = matches.filter((c) => (c.name ?? '').toLowerCase() === str(a, 'contact').toLowerCase());
+      if (matches.length > 1 && exact.length !== 1 && str(a, 'contact').replace(/\D/g, '').length < 6) {
+        return { error: 'More than one person matches. Say which one (use their number).', matches: matches.map((c) => ({ name: c.name, phone: c.phone, type: c.contact_type })) };
+      }
+      const c = exact.length === 1 ? exact[0] : matches[0];
+      try {
+        const sent = await agentSend(db, accountId, { contactId: c.id, text }, now);
+        return { queued: true, to: label(c), note: 'It goes out from his phone within a few minutes, at a human pace.', message_id: sent.messageId };
+      } catch (e) {
+        return { error: e instanceof ManualSendError ? e.message : 'Could not send' };
+      }
+    }
+    case 'mark_job_done': {
+      const [c] = await findContact(db, accountId, str(a, 'contact'));
+      if (!c) return { error: 'No one found by that name or number' };
+      const words = str(a, 'job').toLowerCase().split(/\s+/).filter((w) => w.length > 2);
+      const { data: jobs } = await db.from('tasks').select('id, title').eq('account_id', accountId).eq('contact_id', c.id).in('status', ['open', 'snoozed']);
+      const hit = (jobs ?? []).map((j) => ({ j, score: words.filter((w) => String(j.title).toLowerCase().includes(w)).length })).sort((x, y) => y.score - x.score)[0];
+      if (!hit || hit.score === 0) return { error: 'No open job like that for them', open_jobs: (jobs ?? []).map((j) => j.title) };
+      await db.from('tasks').update({ status: 'done', completed_at: now.toISOString() }).eq('id', hit.j.id);
+      return { done: hit.j.title, for: label(c) };
+    }
+    case 'jobs_for': {
+      const [c] = await findContact(db, accountId, str(a, 'contact'));
+      if (!c) return { error: 'No one found by that name or number' };
+      const { data } = await db.from('tasks').select('title, reason, draft_message, due_at').eq('account_id', accountId).eq('contact_id', c.id).in('status', ['open', 'snoozed']).order('due_at');
+      return { contact: label(c), jobs: data ?? [] };
+    }
+  }
+  return { error: `Unknown tool ${name}` };
+}
+
+type Rpc = { jsonrpc?: string; id?: string | number | null; method?: string; params?: Record<string, unknown> };
+
+/** One JSON-RPC message in, one reply out (null for notifications). */
+export async function handleRpc(db: SupabaseClient, accountId: string, msg: Rpc): Promise<Record<string, unknown> | null> {
+  const reply = (result: unknown) => ({ jsonrpc: '2.0', id: msg.id ?? null, result });
+  const fail = (code: number, message: string) => ({ jsonrpc: '2.0', id: msg.id ?? null, error: { code, message } });
+  if (msg.id === undefined || msg.id === null) return null; // notification (e.g. notifications/initialized)
+  switch (msg.method) {
+    case 'initialize':
+      return reply({
+        protocolVersion: typeof msg.params?.protocolVersion === 'string' ? msg.params.protocolVersion : PROTOCOL,
+        capabilities: { tools: { listChanged: false } },
+        serverInfo: { name: 'hermes', version: '1.0.0' },
+        instructions: "Hermes is Imran Miah's WhatsApp CRM for Dubai real estate (leasing and sales). Look up his jobs, promises, chats, deals and listings; send WhatsApp messages as him to people he already chats with, and tick off jobs. Always show Imran the exact message and get his OK before send_message. Never mention White & Co to clients.",
+      });
+    case 'ping':
+      return reply({});
+    case 'tools/list':
+      return reply({ tools: TOOLS });
+    case 'tools/call': {
+      const name = String(msg.params?.name ?? '');
+      if (!TOOLS.some((t) => t.name === name)) return fail(-32602, `Unknown tool: ${name}`);
+      try {
+        const out = await runTool(db, accountId, name, (msg.params?.arguments ?? {}) as Args);
+        return reply({ content: [{ type: 'text', text: JSON.stringify(out, null, 1) }], isError: !!(out && typeof out === 'object' && 'error' in out) });
+      } catch (e) {
+        return reply({ content: [{ type: 'text', text: `Failed: ${(e as Error).message}` }], isError: true });
+      }
+    }
+    case 'resources/list':
+      return reply({ resources: [] });
+    case 'prompts/list':
+      return reply({ prompts: [] });
+  }
+  return fail(-32601, `Method not found: ${msg.method}`);
+}

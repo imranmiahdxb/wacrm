@@ -24,6 +24,8 @@ const tablesWithoutDomainData = new Set([
   "address_book",
   // Tower names and areas: made from units, which are checked.
   "towers",
+  // Keys for outside AIs: made by the owner, never carried across.
+  "ai_keys",
 ]);
 
 function accountScopedTables(): Set<string> {
