@@ -22,6 +22,13 @@ if ! node -v 2>/dev/null | grep -qE '^v(2[2-9]|[3-9][0-9])\.'; then
 fi
 timedatectl set-timezone Asia/Dubai >/dev/null 2>&1 || true
 command -v pm2 >/dev/null 2>&1 || npm install -g pm2@latest --silent >/dev/null
+# Keep logs small so the disk never fills: 10 MB per file, 5 kept, compressed.
+if ! pm2 ls 2>/dev/null | grep -q pm2-logrotate; then
+  pm2 install pm2-logrotate >/dev/null 2>&1 || true
+  pm2 set pm2-logrotate:max_size 10M >/dev/null 2>&1 || true
+  pm2 set pm2-logrotate:retain 5 >/dev/null 2>&1 || true
+  pm2 set pm2-logrotate:compress true >/dev/null 2>&1 || true
+fi
 
 echo "→ Downloading the reader…"
 TMP="$(mktemp -d)"
