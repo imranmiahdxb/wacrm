@@ -146,8 +146,21 @@ async function uploadHistory(): Promise<void> {
       }
     }
     const chats = [...byChat.values()];
-    for (let i = 0; i < chats.length; i += 40) {
-      await post('/api/hermes/linked/history', { chats: chats.slice(i, i + 40) });
+    // Small pieces, and each one done is crossed off: a failure retries only what's left.
+    for (let i = 0; i < chats.length; i += 10) {
+      const piece = chats.slice(i, i + 10);
+      await post('/api/hermes/linked/history', { chats: piece });
+      const done = new Set(piece.map((c) => c.chat_phone));
+      const rest = readFileSync(HISTORY_UPLOADING, 'utf8').split('\n').filter((line) => {
+        if (!line.trim()) return false;
+        try {
+          return !done.has((JSON.parse(line) as { chat_phone: string }).chat_phone);
+        } catch {
+          return false;
+        }
+      });
+      writeFileSync(HISTORY_UPLOADING, rest.length ? `${rest.join('\n')}\n` : '');
+      console.log(`[reader] history: ${Math.min(i + 10, chats.length)}/${chats.length} chats saved`);
     }
     rmSync(HISTORY_UPLOADING, { force: true });
     if (chats.length) console.log(`[reader] history uploaded: ${chats.length} chats`);

@@ -147,6 +147,8 @@ export async function ingestHistory(db: SupabaseClient, accountId: string, chats
     const { data: cur } = await db.from('conversations').select('last_message_at').eq('id', conv.conversation.id).maybeSingle();
     if (!cur?.last_message_at || Date.parse(cur.last_message_at as string) < Date.parse(last.sent_at)) {
       await db.from('conversations').update({ last_message_text: last.text.slice(0, 500), last_message_at: last.sent_at }).eq('id', conv.conversation.id);
+      // Messages it hadn't seen: have Hermes read the chat again (deals, viewings, promises).
+      await db.from('contacts').update({ lead_check_needed: true }).eq('id', c.contact.id);
     }
   }
 

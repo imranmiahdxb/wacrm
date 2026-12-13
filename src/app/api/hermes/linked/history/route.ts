@@ -10,7 +10,8 @@ import { verifySignatureHeader } from '@/lib/webhooks/sign';
 import { supabaseAdmin } from '@/lib/ai/admin-client';
 import { cleanHistory, ingestHistory } from '@/lib/hermes/history';
 
-export const maxDuration = 60;
+// A batch of missed history can be big (contacts, chats, style examples): give it room.
+export const maxDuration = 300;
 
 const MAX_BYTES = 4_000_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
