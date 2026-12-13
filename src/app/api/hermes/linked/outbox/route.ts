@@ -17,7 +17,8 @@ import { claimDueReplies, recordReplyResult } from '@/lib/hermes/reply-outbox';
 import { runTick } from '@/lib/hermes/tick';
 import { nextBackfillTarget } from '@/lib/hermes/backfill';
 
-export const maxDuration = 60;
+// The tick does a lot of AI work; it stops starting new steps after TICK_BUDGET_MS (150s).
+export const maxDuration = 300;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

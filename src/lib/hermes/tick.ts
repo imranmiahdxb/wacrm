@@ -39,7 +39,12 @@ export interface TickResult {
   sweep: number | null;
 }
 
+/** Work stops starting new steps after this long, so the request always finishes; the rest carries over. */
+export const TICK_BUDGET_MS = 150_000;
+
 export async function runTick(db: SupabaseClient, accountId: string, now = new Date()): Promise<TickResult> {
+  const deadline = Date.now() + TICK_BUDGET_MS;
+  const left = () => Date.now() < deadline;
   const { data: s } = await db
     .from('assistant_settings')
     .select('operator_name, timezone, last_sweep_on, last_wrap_on, brief_enabled, playbook_at')
@@ -84,77 +89,6 @@ export async function runTick(db: SupabaseClient, accountId: string, now = new D
     return { sorted: 0, sweep: null };
   }
 
-  // Sort backlog: untagged contacts never looked at, most recently active first.
-  let sorted = 0;
-  const { data: backlog } = await db
-    .from('conversations')
-    .select('id, contact_id, contact:contacts!inner(contact_type, auto_sorted_at, do_not_contact)')
-    .eq('account_id', accountId)
-    .is('contact.contact_type', null)
-    .is('contact.auto_sorted_at', null)
-    .eq('contact.do_not_contact', false)
-    .order('last_message_at', { ascending: false, nullsFirst: false })
-    .limit(SORTS_PER_TICK);
-  for (const row of backlog ?? []) {
-    const r = await autoSortContact(db, accountId, row.contact_id as string, row.id as string, { operatorName, timezone });
-    if (r !== 'skipped') sorted++;
-  }
-
-  // Chats the AI typed itself, looked at again after he taught it with more labels.
-  const { data: recheck } = await db
-    .from('conversations')
-    .select('id, contact_id, contact:contacts!inner(type_recheck, type_source)')
-    .eq('account_id', accountId)
-    .eq('contact.type_recheck', true)
-    .eq('contact.type_source', 'ai')
-    .order('last_message_at', { ascending: false, nullsFirst: false })
-    .limit(5);
-  for (const row of recheck ?? []) {
-    const r = await autoSortContact(db, accountId, row.contact_id as string, row.id as string, { operatorName, timezone });
-    if (r !== 'skipped') sorted++;
-  }
-
-  // Notes for tagged clients who don't have any yet.
-  const { data: noNotes } = await db
-    .from('conversations')
-    .select('id, contact_id, contact:contacts!inner(contact_type, ai_summary)')
-    .eq('account_id', accountId)
-    .is('contact.ai_summary', null)
-    .in('contact.contact_type', [...PIPELINE_TYPES])
-    .order('last_message_at', { ascending: false, nullsFirst: false })
-    .limit(SUMMARIES_PER_TICK);
-  for (const row of noNotes ?? []) {
-    await refreshClientSummary(db, accountId, row.contact_id as string, row.id as string, { operatorName, timezone });
-  }
-
-  // Viewings, portal leads and what they want: chats flagged since the last tick
-  // (often his own messages), then pipeline chats never read for this.
-  const { data: flagged } = await db
-    .from('conversations')
-    .select('id, contact_id, contact:contacts!inner(lead_check_needed)')
-    .eq('account_id', accountId)
-    .eq('contact.lead_check_needed', true)
-    .order('last_message_at', { ascending: false, nullsFirst: false })
-    .limit(LEADS_PER_TICK);
-  let leadRuns: { id: unknown; contact_id: unknown }[] = flagged ?? [];
-  if (leadRuns.length < LEADS_PER_TICK) {
-    const { data: unread } = await db
-      .from('conversations')
-      .select('id, contact_id, contact:contacts!inner(contact_type, lead_info_at)')
-      .eq('account_id', accountId)
-      .is('contact.lead_info_at', null)
-      .in('contact.contact_type', [...PIPELINE_TYPES, 'agent'])
-      .order('last_message_at', { ascending: false, nullsFirst: false })
-      .limit(LEADS_PER_TICK - leadRuns.length);
-    leadRuns = [...leadRuns, ...(unread ?? [])];
-  }
-  const seenLeads = new Set<string>();
-  for (const row of leadRuns) {
-    if (seenLeads.has(row.contact_id as string)) continue;
-    seenLeads.add(row.contact_id as string);
-    await analyzeLead(db, accountId, row.contact_id as string, row.id as string, { operatorName, timezone, now });
-  }
-
   // Daily follow-up sweep, once, from 8am his time.
   let sweep: number | null = null;
   const today = todayIn(timezone, now);
@@ -190,13 +124,88 @@ export async function runTick(db: SupabaseClient, accountId: string, now = new D
     }
   }
 
+  // Sort backlog: untagged contacts never looked at, most recently active first.
+  let sorted = 0;
+  const { data: backlog } = await db
+    .from('conversations')
+    .select('id, contact_id, contact:contacts!inner(contact_type, auto_sorted_at, do_not_contact)')
+    .eq('account_id', accountId)
+    .is('contact.contact_type', null)
+    .is('contact.auto_sorted_at', null)
+    .eq('contact.do_not_contact', false)
+    .order('last_message_at', { ascending: false, nullsFirst: false })
+    .limit(SORTS_PER_TICK);
+  for (const row of backlog ?? []) {
+    if (!left()) break;
+    const r = await autoSortContact(db, accountId, row.contact_id as string, row.id as string, { operatorName, timezone });
+    if (r !== 'skipped') sorted++;
+  }
+
+  // Chats the AI typed itself, looked at again after he taught it with more labels.
+  const { data: recheck } = await db
+    .from('conversations')
+    .select('id, contact_id, contact:contacts!inner(type_recheck, type_source)')
+    .eq('account_id', accountId)
+    .eq('contact.type_recheck', true)
+    .eq('contact.type_source', 'ai')
+    .order('last_message_at', { ascending: false, nullsFirst: false })
+    .limit(5);
+  for (const row of recheck ?? []) {
+    if (!left()) break;
+    const r = await autoSortContact(db, accountId, row.contact_id as string, row.id as string, { operatorName, timezone });
+    if (r !== 'skipped') sorted++;
+  }
+
+  // Notes for tagged clients who don't have any yet.
+  const { data: noNotes } = await db
+    .from('conversations')
+    .select('id, contact_id, contact:contacts!inner(contact_type, ai_summary)')
+    .eq('account_id', accountId)
+    .is('contact.ai_summary', null)
+    .in('contact.contact_type', [...PIPELINE_TYPES])
+    .order('last_message_at', { ascending: false, nullsFirst: false })
+    .limit(SUMMARIES_PER_TICK);
+  for (const row of noNotes ?? []) {
+    if (!left()) break;
+    await refreshClientSummary(db, accountId, row.contact_id as string, row.id as string, { operatorName, timezone });
+  }
+
+  // Viewings, portal leads and what they want: chats flagged since the last tick
+  // (often his own messages), then pipeline chats never read for this.
+  const { data: flagged } = await db
+    .from('conversations')
+    .select('id, contact_id, contact:contacts!inner(lead_check_needed)')
+    .eq('account_id', accountId)
+    .eq('contact.lead_check_needed', true)
+    .order('last_message_at', { ascending: false, nullsFirst: false })
+    .limit(LEADS_PER_TICK);
+  let leadRuns: { id: unknown; contact_id: unknown }[] = flagged ?? [];
+  if (leadRuns.length < LEADS_PER_TICK) {
+    const { data: unread } = await db
+      .from('conversations')
+      .select('id, contact_id, contact:contacts!inner(contact_type, lead_info_at)')
+      .eq('account_id', accountId)
+      .is('contact.lead_info_at', null)
+      .in('contact.contact_type', [...PIPELINE_TYPES, 'agent'])
+      .order('last_message_at', { ascending: false, nullsFirst: false })
+      .limit(LEADS_PER_TICK - leadRuns.length);
+    leadRuns = [...leadRuns, ...(unread ?? [])];
+  }
+  const seenLeads = new Set<string>();
+  for (const row of leadRuns) {
+    if (!left()) break;
+    if (seenLeads.has(row.contact_id as string)) continue;
+    seenLeads.add(row.contact_id as string);
+    await analyzeLead(db, accountId, row.contact_id as string, row.id as string, { operatorName, timezone, now });
+  }
+
   // One deal per transaction: his contracts sent to a tenant and an owner marry their deals.
-  await scanSharedDocs(db, accountId, now).catch((e) => console.error('[tick] deal link failed:', e));
+  if (left()) await scanSharedDocs(db, accountId, now).catch((e) => console.error('[tick] deal link failed:', e));
 
   // Listing desk: units being collected or waiting to go live.
-  await refreshOpenListings(db, accountId, now).catch((e) => console.error('[tick] listing desk failed:', e));
+  if (left()) await refreshOpenListings(db, accountId, now).catch((e) => console.error('[tick] listing desk failed:', e));
   // Units sorted into Area → Tower (new spellings placed by the AI).
-  await placeUnits(db, accountId).catch((e) => console.error('[tick] towers failed:', e));
+  if (left()) await placeUnits(db, accountId).catch((e) => console.error('[tick] towers failed:', e));
 
   // Google Calendar: never let a calendar problem stop the rest.
   await syncCalendar(db, accountId, now).catch((e) => console.error('[tick] calendar sync failed:', e));
