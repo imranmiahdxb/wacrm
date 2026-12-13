@@ -1,6 +1,6 @@
 // ============================================================
 // POST /api/mcp — Hermes as an MCP server for outside AIs (Grok…).
-// Authorization: Bearer <key from Settings>. Read-only.
+// Authorization: Bearer <key>, or ?key=<key> in the address.
 // ============================================================
 
 import { NextResponse } from 'next/server';
@@ -10,7 +10,8 @@ import { handleRpc, hashKey } from '@/lib/hermes/mcp';
 export const maxDuration = 30;
 
 async function accountFor(request: Request): Promise<string | null> {
-  const key = (request.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '').trim();
+  // A Bearer header, or ?key= in the address for AIs (like Grok) that only take a URL.
+  const key = ((request.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '').trim()) || (new URL(request.url).searchParams.get('key') ?? '').trim();
   if (!key.startsWith('hk_') || key.length < 20) return null;
   const db = supabaseAdmin();
   const { data } = await db.from('ai_keys').select('id, account_id').eq('key_hash', hashKey(key)).is('revoked_at', null).maybeSingle();

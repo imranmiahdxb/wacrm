@@ -63,8 +63,14 @@ export function AiAccessPanel() {
         <Button size="sm" variant="ghost" onClick={() => copy(url)} aria-label="Copy address"><Copy className="h-3.5 w-3.5" /></Button>
       </div>
       {fresh && (
-        <div className="space-y-1 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm dark:border-amber-800 dark:bg-amber-950/30">
+        <div className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm dark:border-amber-800 dark:bg-amber-950/30">
           <div className="font-medium">Your new key. Copy it now: it won&apos;t be shown again.</div>
+          <div className="text-xs">For Grok: copy this whole address (the key is inside it) and tell Grok &ldquo;Add this MCP server&rdquo;, or paste it into grok.com/connectors → New Connector → Custom.</div>
+          <div className="flex items-center gap-2">
+            <code className="break-all rounded bg-background px-2 py-1 text-xs">{`${url}?key=${fresh}`}</code>
+            <Button size="sm" onClick={() => copy(`${url}?key=${fresh}`)}><Copy className="mr-1 h-3.5 w-3.5" /> Copy address for Grok</Button>
+          </div>
+          <div className="text-xs text-muted-foreground">Or, for apps that take a key separately, the key on its own:</div>
           <div className="flex items-center gap-2">
             <code className="break-all rounded bg-background px-2 py-1">{fresh}</code>
             <Button size="sm" onClick={() => copy(fresh)}><Copy className="mr-1 h-3.5 w-3.5" /> Copy key</Button>
