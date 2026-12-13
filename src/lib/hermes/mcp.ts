@@ -3,7 +3,7 @@
 // things up in Hermes and send WhatsApp messages as Imran, through the
 // same protected path Hermes uses (reader on his Mac, people who have
 // messaged him only, never do-not-contact, 20/hour and 60/day, human
-// pace, never mentioning White & Co). Plain
+// pace; White & Co only when someone asks which company he's with). Plain
 // JSON-RPC over HTTP (MCP "streamable HTTP", stateless, JSON replies).
 // ============================================================
 
@@ -38,7 +38,7 @@ export const TOOLS = [
   { name: 'search_messages', description: 'Search all WhatsApp chats for words (a building, a unit, a name, a price).', inputSchema: { type: 'object', properties: { query: { type: 'string' }, days: { type: 'number', description: 'How far back, default 30, max 365' } }, required: ['query'] } },
   { name: 'pipeline', description: 'Open deals: stage, value, unit, tenant/buyer and owner, and the next job. Optional stage filter (e.g. Viewing, Offer, Agreed).', inputSchema: { type: 'object', properties: { stage: { type: 'string' } } } },
   { name: 'listings', description: 'Units Hermes has picked up, by area, tower and bedrooms, with rent or price and who sent them. All filters optional.', inputSchema: { type: 'object', properties: { area: { type: 'string', description: 'e.g. Downtown Dubai, La Mer, Mina Rashid & Maritime City' }, tower: { type: 'string' }, beds: { type: 'number' }, include_let: { type: 'boolean' } } } },
-  { name: 'send_message', description: "Send a WhatsApp message as Imran to someone who has messaged him before (name or phone). It goes out through his phone at a human pace. Write as Imran: short, warm, professional. Never mention White & Co. Confirm the exact text with Imran before sending.", inputSchema: { type: 'object', properties: { contact: { type: 'string', description: 'Name or phone of someone he already chats with' }, text: { type: 'string', description: 'The message, exactly as it should go out' } }, required: ['contact', 'text'] } },
+  { name: 'send_message', description: "Send a WhatsApp message as Imran to someone who has messaged him before (name or phone). It goes out through his phone at a human pace. Write as Imran: short, warm, professional. Don't name White & Co unless they asked which company he works for; then set company_question true. Confirm the exact text with Imran before sending.", inputSchema: { type: 'object', properties: { contact: { type: 'string', description: 'Name or phone of someone he already chats with' }, text: { type: 'string', description: 'The message, exactly as it should go out' }, company_question: { type: 'boolean', description: 'True only when this replies to them asking which company Imran works for' } }, required: ['contact', 'text'] } },
   { name: 'mark_job_done', description: "Tick off one of Imran's open jobs for a person once it's handled (e.g. after sending the reply). Give the person and words from the job title.", inputSchema: { type: 'object', properties: { contact: { type: 'string' }, job: { type: 'string', description: 'Words from the job title' } }, required: ['contact', 'job'] } },
   { name: 'add_listings', description: "Add or update Imran's listings in Hermes: his LIVE listings on the portals (Bayut, Property Finder, Dubizzle, company CRM) and his POCKET listings (his, not advertised). Matched to what Hermes already has by building/tower + unit number (owner names are not needed and are never shared). Up to 100 at a time.", inputSchema: { type: 'object', properties: { listings: { type: 'array', items: { type: 'object', properties: {
     building: { type: 'string', description: 'Tower or building, e.g. Burj Crown, St. Regis Residences' },
@@ -145,7 +145,9 @@ export async function runTool(db: SupabaseClient, accountId: string, name: strin
       const text = str(a, 'text');
       if (!text) return { error: 'text needed' };
       if (text.length > 2000) return { error: 'Too long for one WhatsApp message (2000 characters max)' };
-      if (/white\s*(&|and)\s*(co|white)/i.test(text)) return { error: 'Client messages never mention White & Co. Reword it without the company name.' };
+      if (/white\s*(&|and)\s*(co|white)/i.test(text) && a.company_question !== true) {
+        return { error: "White & Co is only named when someone asks which company Imran works for. Reword it, or if they asked, send again with company_question: true." };
+      }
       const matches = await findContact(db, accountId, str(a, 'contact'));
       if (!matches.length) return { error: 'No one found by that name or number' };
       const exact = matches.filter((c) => (c.name ?? '').toLowerCase() === str(a, 'contact').toLowerCase());
@@ -238,7 +240,7 @@ export async function handleRpc(db: SupabaseClient, accountId: string, msg: Rpc)
         protocolVersion: typeof msg.params?.protocolVersion === 'string' ? msg.params.protocolVersion : PROTOCOL,
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: 'hermes', version: '1.0.0' },
-        instructions: "Hermes is Imran Miah's WhatsApp CRM for Dubai real estate (leasing and sales). Look up his jobs, promises, chats, deals and listings; send WhatsApp messages as him to people he already chats with, and tick off jobs, and add his live and pocket listings. Always show Imran the exact message and get his OK before send_message. Never mention White & Co to clients.",
+        instructions: "Hermes is Imran Miah's WhatsApp CRM for Dubai real estate (leasing and sales). Look up his jobs, promises, chats, deals and listings; send WhatsApp messages as him to people he already chats with, and tick off jobs, and add his live and pocket listings. Always show Imran the exact message and get his OK before send_message. Only name White & Co when someone asks which company he works for.",
       });
     case 'ping':
       return reply({});

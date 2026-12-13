@@ -24,7 +24,7 @@ describe('hermes mcp', () => {
     expect((await handleRpc(db, 'a', { jsonrpc: '2.0', id: 4, method: 'nope' }))?.error).toBeTruthy();
     expect((await handleRpc(db, 'a', { jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'delete_everything' } }))?.error).toBeTruthy();
   });
-  it('never sends a message naming White & Co', async () => {
+  it('names White & Co only when they asked which company', async () => {
     expect(await runTool(db, 'a', 'send_message', { contact: 'Dina', text: 'Hi, Imran from White & Co here' })).toEqual({ error: expect.stringContaining('White & Co') });
     expect(await runTool(db, 'a', 'send_message', { contact: 'Dina', text: 'white and white real estate' })).toEqual({ error: expect.stringContaining('White & Co') });
   });
@@ -34,5 +34,12 @@ describe('add_listings', () => {
   it('needs listings', async () => {
     expect(await runTool(db, 'a', 'add_listings', {})).toEqual({ error: 'listings needed' });
     expect(TOOLS.map((t) => t.name)).toContain('add_listings');
+  });
+});
+
+describe('company question', () => {
+  it('lets White & Co through only when asked', async () => {
+    const out = await runTool(db, 'a', 'send_message', { contact: 'x', text: 'I work with White & Co', company_question: true }).catch((e) => ({ threw: String(e) }));
+    expect(JSON.stringify(out)).not.toContain('only named when');
   });
 });
