@@ -3,7 +3,7 @@ import type { MetadataRoute } from "next";
 // "Add to Home Screen" turns the phone page into an app: opens full screen on the job cards.
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Hermes",
+    name: "Hermes · Dubai Real Estate",
     short_name: "Hermes",
     description: "Your CRM's jobs, one card per person.",
     start_url: "/m",

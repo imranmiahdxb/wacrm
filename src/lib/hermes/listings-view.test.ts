@@ -23,3 +23,15 @@ describe('listings view', () => {
     expect(priceOf(u({ asking_price: 1490000 }))).toEqual({ kind: 'sale', aed: 1490000 });
   });
 });
+
+import { shelfOf } from './listings-view';
+describe('shelfOf', () => {
+  const base = { id: '1', building: 'X', unit_no: '1', layout: null, beds: 1, size_sqft: null, status: 'listed', asking_rent: null, asking_price: null, furnished: null, listing_stage: null, tower: null, contact_units: [] };
+  it('live wins, then pocket, then agents', () => {
+    expect(shelfOf({ ...base, listing_kind: 'live' })).toBe('live');
+    expect(shelfOf({ ...base, listing_stage: 'live' })).toBe('live');
+    expect(shelfOf({ ...base, owner_contact_id: 'o' })).toBe('pocket');
+    expect(shelfOf({ ...base, source: { id: 'a', name: 'Sam', phone: '1', contact_type: 'agent' } })).toBe('agents');
+    expect(shelfOf({ ...base, status: 'occupied' })).toBeNull();
+  });
+});

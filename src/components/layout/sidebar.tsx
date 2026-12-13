@@ -14,24 +14,19 @@ import {
   Building2,
   LayoutGrid,
   Radar,
-  Send,
   Bell,
-  Bot,
   Crown,
   GitBranch,
   LayoutDashboard,
   LogOut,
   MessageSquare,
-  Radio,
   Settings,
   Shield,
   User,
   UserCog,
   Users,
   UsersRound,
-  Workflow,
   X,
-  Zap,
 } from "lucide-react";
 import type { AccountRole } from "@/lib/auth/roles";
 
@@ -106,12 +101,7 @@ const navItems: NavItem[] = [
   { href: "/contacts", labelKey: "contacts", icon: Users },
   { href: "/market", labelKey: "market", icon: Radar },
   { href: "/notifications", labelKey: "notifications", icon: Bell },
-  { href: "/send", labelKey: "send", icon: Send },
   { href: "/dashboard", labelKey: "dashboard", icon: LayoutDashboard },
-  { href: "/broadcasts", labelKey: "broadcasts", icon: Radio },
-  { href: "/automations", labelKey: "automations", icon: Zap },
-  { href: "/flows", labelKey: "flows", icon: Workflow, beta: true },
-  { href: "/agents", labelKey: "aiAgents", icon: Bot },
 ];
 
 /** Need Meta's WhatsApp API to send (templates, bulk sends): hidden when the number is linked through the reader. */

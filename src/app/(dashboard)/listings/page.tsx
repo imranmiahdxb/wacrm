@@ -12,7 +12,7 @@ import { MessageCircle, Search } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { Input } from '@/components/ui/input';
 import { AREAS } from '@/lib/hermes/towers';
-import { AVAILABLE, areaCounts, areaOf, groupTowers, priceOf, senderCounts, type ListingUnit, type TowerGroup } from '@/lib/hermes/listings-view';
+import { AVAILABLE, areaCounts, areaOf, groupTowers, priceOf, senderCounts, shelfOf, type Shelf, type ListingUnit, type TowerGroup } from '@/lib/hermes/listings-view';
 
 const STAGE: Record<string, string> = { offered: 'Owner offered', collecting: 'Collecting docs', ready: 'Ready to go live', live: 'Live' };
 const fmtAed = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(n % 1_000_000 ? 2 : 0)}M` : `${Math.round(n / 1000)}k`);
@@ -26,11 +26,12 @@ export default function ListingsPage() {
   const [showAll, setShowAll] = useState(false);
   const [q, setQ] = useState('');
   const [sender, setSender] = useState<string | null>(null);
+  const [shelf, setShelf] = useState<Shelf>('live');
 
   const load = useCallback(async () => {
     const [{ data }, { data: tw }] = await Promise.all([
       supabase.from('units')
-        .select('id, building, unit_no, layout, beds, size_sqft, status, asking_rent, asking_price, furnished, listing_stage, tower:towers(id, name, area), source:contacts!units_source_contact_id_fkey(id, name, phone, contact_type), contact_units(role, contacts(id, name, phone))')
+        .select('id, building, unit_no, layout, beds, size_sqft, status, asking_rent, asking_price, furnished, listing_stage, listing_kind, listing_ref, portal_url, owner_contact_id, tower:towers(id, name, area), source:contacts!units_source_contact_id_fkey(id, name, phone, contact_type), contact_units(role, contacts(id, name, phone))')
         .order('building').limit(2000),
       supabase.from('towers').select('id, name, area').order('name').limit(1000),
     ]);
@@ -46,14 +47,25 @@ export default function ListingsPage() {
 
   const visible = useMemo(() => {
     const term = q.trim().toLowerCase();
-    return units.filter((u) => (showAll || AVAILABLE.has(u.status))
+    return units.filter((u) => (shelf === 'all' ? showAll || AVAILABLE.has(u.status) : shelfOf(u) === shelf)
       && (!sender || u.source?.id === sender)
       && (!term || `${u.tower?.name ?? ''} ${u.building} ${u.unit_no} ${u.layout ?? ''}`.toLowerCase().includes(term)));
-  }, [units, showAll, q, sender]);
+  }, [units, showAll, q, sender, shelf]);
+  const shelfCount = useMemo(() => {
+    const c: Record<Shelf, number> = { live: 0, pocket: 0, agents: 0, all: 0 };
+    for (const u of units) { const k = shelfOf(u); if (k) c[k]++; if (showAll || AVAILABLE.has(u.status)) c.all++; }
+    return c;
+  }, [units, showAll]);
   const senders = useMemo(() => senderCounts(units.filter((u) => showAll || AVAILABLE.has(u.status))).filter((x) => x.count >= 2), [units, showAll]);
   const areas = useMemo(() => areaCounts(visible), [visible]);
   const current = area && areas.some((a) => a.area === area) ? area : areas[0]?.area ?? null;
   const groups = useMemo(() => groupTowers(visible.filter((u) => areaOf(u) === current)), [visible, current]);
+
+  async function setKind(unitId: string, kind: 'live' | 'pocket' | null) {
+    const { error } = await supabase.from('units').update({ listing_kind: kind }).eq('id', unitId);
+    if (error) return toast.error('Could not save');
+    setUnits((x) => x.map((u) => (u.id === unitId ? { ...u, listing_kind: kind } : u)));
+  }
 
   async function fix(towerId: string, body: Record<string, string>, ok: string) {
     const res = await fetch(`/api/hermes/towers/${towerId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -66,17 +78,31 @@ export default function ListingsPage() {
     <div className="space-y-4 p-4 sm:p-6">
       <div>
         <h1 className="text-xl font-semibold">Listings</h1>
-        <p className="text-sm text-muted-foreground">Every unit Hermes picked up, by area, tower and bedrooms. Pick an area to work it.</p>
+        <p className="text-sm text-muted-foreground">Live on the portals, your pocket listings, and other agents&apos; stock: by area, tower and bedrooms.</p>
       </div>
+
+      <div className="flex gap-1 border-b">
+        {([['live', 'Live'], ['pocket', 'Pocket'], ['agents', "Agents' stock"], ['all', 'All']] as const).map(([k, label]) => (
+          <button key={k} type="button" onClick={() => setShelf(k)}
+            className={`-mb-px border-b-2 px-3 py-2 text-sm ${shelf === k ? 'border-primary font-medium text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>
+            {label} <span className="opacity-60">{shelfCount[k]}</span>
+          </button>
+        ))}
+      </div>
+      {shelf === 'live' && shelfCount.live === 0 && (
+        <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
+          No live listings yet. Ask Grok: &ldquo;Send all my live listings to Hermes&rdquo; (it uses add_listings, matched by tower and unit number, with no owner names), or mark a unit Live below.
+        </p>
+      )}
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative w-full max-w-xs">
           <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
           <Input className="pl-8" placeholder="Tower or unit" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
-        <label className="flex items-center gap-1.5 text-sm text-muted-foreground">
+        {shelf === 'all' && <label className="flex items-center gap-1.5 text-sm text-muted-foreground">
           <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> Include let and sold
-        </label>
+        </label>}
       </div>
 
       {senders.length > 0 && (
@@ -115,7 +141,7 @@ export default function ListingsPage() {
       ) : (
         <div className="grid gap-3 lg:grid-cols-2">
           {groups.map((g) => (
-            <TowerCard key={g.key} g={g} towers={towers} onFix={fix} />
+            <TowerCard key={g.key} g={g} towers={towers} onFix={fix} onKind={setKind} />
           ))}
         </div>
       )}
@@ -123,10 +149,11 @@ export default function ListingsPage() {
   );
 }
 
-function TowerCard({ g, towers, onFix }: {
+function TowerCard({ g, towers, onFix, onKind }: {
   g: TowerGroup;
   towers: Array<{ id: string; name: string; area: string | null }>;
   onFix: (towerId: string, body: Record<string, string>, ok: string) => Promise<unknown>;
+  onKind: (unitId: string, kind: 'live' | 'pocket' | null) => Promise<unknown>;
 }) {
   const area = towers.find((t) => t.id === g.towerId)?.area ?? '';
   return (
@@ -174,6 +201,16 @@ function TowerCard({ g, towers, onFix }: {
                     {u.furnished !== null && <span className="text-xs text-muted-foreground">{u.furnished ? 'Furnished' : 'Unfurnished'}</span>}
                     {price && <span className="text-xs font-medium">{price.kind === 'rent' ? `${fmtAed(price.aed)}/yr` : `${fmtAed(price.aed)} sale`}</span>}
                     {u.status !== 'listed' && <span className="rounded bg-muted px-1.5 text-[11px] capitalize">{u.status.replace('_', ' ')}</span>}
+                    {u.listing_ref && (u.portal_url
+                      ? <a href={u.portal_url} target="_blank" rel="noreferrer" className="text-[11px] text-primary hover:underline" onClick={(e) => e.stopPropagation()}>{u.listing_ref}</a>
+                      : <span className="text-[11px] text-muted-foreground">{u.listing_ref}</span>)}
+                    <select aria-label="Live or pocket" value={u.listing_kind ?? (u.listing_stage === 'live' ? 'live' : '')}
+                      onChange={(e) => void onKind(u.id, (e.target.value || null) as 'live' | 'pocket' | null)}
+                      className="h-5 rounded border bg-background px-0.5 text-[11px]">
+                      <option value="">Auto</option>
+                      <option value="pocket">Pocket</option>
+                      <option value="live">Live</option>
+                    </select>
                     {u.listing_stage && <span className="rounded bg-primary/10 px-1.5 text-[11px] text-primary">{STAGE[u.listing_stage] ?? u.listing_stage}</span>}
                     <span className="ml-auto flex items-center gap-1 text-xs text-muted-foreground">
                       {viaAgent ? 'via ' : ''}{owner?.name ?? (owner ? `+${digits}` : '')}

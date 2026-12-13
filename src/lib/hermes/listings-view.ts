@@ -14,6 +14,10 @@ export interface ListingUnit {
   listing_stage: string | null;
   tower: { id: string; name: string; area: string | null } | null;
   source?: { id: string; name: string | null; phone: string; contact_type: string | null } | null;
+  listing_kind?: 'live' | 'pocket' | null;
+  listing_ref?: string | null;
+  portal_url?: string | null;
+  owner_contact_id?: string | null;
   contact_units: Array<{ role: string; contacts: { id: string; name: string | null; phone: string } | null }>;
 }
 
@@ -78,4 +82,16 @@ export function senderCounts(units: ListingUnit[]): Array<{ id: string; name: st
     m.set(u.source.id, e);
   }
   return [...m.values()].sort((a, b) => b.count - a.count);
+}
+
+export type Shelf = 'live' | 'pocket' | 'agents' | 'all';
+
+/** Which shelf a unit sits on: live on the portals, his pocket listing, or another agent's stock. */
+export function shelfOf(u: ListingUnit): Exclude<Shelf, 'all'> | null {
+  if (u.listing_kind === 'live' || u.listing_stage === 'live') return 'live';
+  if (u.listing_kind === 'pocket') return 'pocket';
+  if (!AVAILABLE.has(u.status)) return null;
+  const hasOwner = !!u.owner_contact_id || u.contact_units.some((l) => l.role === 'owner' || l.role === 'poa') || u.source?.contact_type === 'owner';
+  if (hasOwner) return 'pocket';
+  return u.source?.contact_type === 'agent' ? 'agents' : 'pocket';
 }

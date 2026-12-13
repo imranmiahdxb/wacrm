@@ -10,6 +10,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { agentSend } from './agent-send';
+import { layoutOf, loadTowers, matchTower, normTower } from './towers';
 import { ManualSendError } from './reply-outbox';
 
 export const PROTOCOL = '2025-06-18';
@@ -38,6 +39,18 @@ export const TOOLS = [
   { name: 'listings', description: 'Units Hermes has picked up, by area, tower and bedrooms, with rent or price and who sent them. All filters optional.', inputSchema: { type: 'object', properties: { area: { type: 'string', description: 'e.g. Downtown Dubai, La Mer, Mina Rashid & Maritime City' }, tower: { type: 'string' }, beds: { type: 'number' }, include_let: { type: 'boolean' } } } },
   { name: 'send_message', description: "Send a WhatsApp message as Imran to someone who has messaged him before (name or phone). It goes out through his phone at a human pace. Write as Imran: short, warm, professional. Never mention White & Co. Confirm the exact text with Imran before sending.", inputSchema: { type: 'object', properties: { contact: { type: 'string', description: 'Name or phone of someone he already chats with' }, text: { type: 'string', description: 'The message, exactly as it should go out' } }, required: ['contact', 'text'] } },
   { name: 'mark_job_done', description: "Tick off one of Imran's open jobs for a person once it's handled (e.g. after sending the reply). Give the person and words from the job title.", inputSchema: { type: 'object', properties: { contact: { type: 'string' }, job: { type: 'string', description: 'Words from the job title' } }, required: ['contact', 'job'] } },
+  { name: 'add_listings', description: "Add or update Imran's listings in Hermes: his LIVE listings on the portals (Bayut, Property Finder, Dubizzle, company CRM) and his POCKET listings (his, not advertised). Matched to what Hermes already has by building/tower + unit number (owner names are not needed and are never shared). Up to 100 at a time.", inputSchema: { type: 'object', properties: { listings: { type: 'array', items: { type: 'object', properties: {
+    building: { type: 'string', description: 'Tower or building, e.g. Burj Crown, St. Regis Residences' },
+    unit: { type: 'string', description: 'Unit number, e.g. 3007' },
+    kind: { type: 'string', enum: ['live', 'pocket'] },
+    purpose: { type: 'string', enum: ['rent', 'sale'] },
+    price: { type: 'number', description: 'Yearly rent (rent) or price (sale), AED' },
+    beds: { type: 'number', description: '0 for studio' },
+    sqft: { type: 'number' },
+    furnished: { type: 'boolean' },
+    ref: { type: 'string', description: 'Listing reference / permit number' },
+    url: { type: 'string', description: 'Portal link' },
+  }, required: ['building', 'unit', 'kind'] } } }, required: ['listings'] } },
   { name: 'jobs_for', description: 'Open jobs for one person (name or phone).', inputSchema: { type: 'object', properties: { contact: { type: 'string' } }, required: ['contact'] } },
 ] as const;
 
@@ -149,6 +162,49 @@ export async function runTool(db: SupabaseClient, accountId: string, name: strin
       await db.from('tasks').update({ status: 'done', completed_at: now.toISOString() }).eq('id', hit.j.id);
       return { done: hit.j.title, for: label(c) };
     }
+    case 'add_listings': {
+      const items = Array.isArray(a.listings) ? (a.listings as Args[]).slice(0, 100) : [];
+      if (!items.length) return { error: 'listings needed' };
+      const towers = await loadTowers(db, accountId);
+      const { data: have } = await db.from('units').select('id, building, unit_no, tower_id').eq('account_id', accountId).limit(5000);
+      const units = (have ?? []) as Array<{ id: string; building: string; unit_no: string; tower_id: string | null }>;
+      const unitKey = (x: string) => x.toLowerCase().replace(/[^a-z0-9]/g, '');
+      let added = 0, updated = 0;
+      const skipped: string[] = [];
+      for (const l of items) {
+        const building = str(l, 'building').slice(0, 120);
+        const unit = str(l, 'unit').slice(0, 40);
+        const kind = l.kind === 'pocket' ? 'pocket' : l.kind === 'live' ? 'live' : null;
+        if (!building || !unit || !kind) { skipped.push(`${building} ${unit}`.trim() || '(blank)'); continue; }
+        const tower = matchTower(building, towers);
+        const match = units.find((u) => unitKey(u.unit_no) === unitKey(unit)
+          && ((tower && u.tower_id === tower.id) || normTower(u.building) === normTower(building)));
+        const price = typeof l.price === 'number' && l.price > 0 ? l.price : null;
+        const sale = l.purpose === 'sale' || (price !== null && price > 1_000_000 && l.purpose !== 'rent');
+        const facts: Record<string, unknown> = {
+          listing_kind: kind,
+          ...(price !== null ? (sale ? { asking_price: price } : { asking_rent: price }) : {}),
+          ...(typeof l.beds === 'number' ? { beds: l.beds } : {}),
+          ...(typeof l.sqft === 'number' ? { size_sqft: l.sqft } : {}),
+          ...(typeof l.furnished === 'boolean' ? { furnished: l.furnished } : {}),
+          ...(str(l, 'ref') ? { listing_ref: str(l, 'ref').slice(0, 60) } : {}),
+          ...(/^https?:\/\//.test(str(l, 'url')) ? { portal_url: str(l, 'url').slice(0, 500) } : {}),
+          ...(kind === 'live' ? { status: 'listed' } : {}),
+        };
+        if (match) {
+          await db.from('units').update(facts).eq('id', match.id);
+          updated++;
+        } else {
+          const { data: made } = await db.from('units').insert({
+            account_id: accountId, building, unit_no: unit, status: 'listed', ...(tower ? { tower_id: tower.id } : {}),
+            ...(layoutOf(unit) ? { layout: unit } : {}), notes: `Added by ${kind === 'live' ? 'live listing' : 'pocket listing'} import`, ...facts,
+          }).select('id, building, unit_no, tower_id').single();
+          if (made) units.push(made as never);
+          added++;
+        }
+      }
+      return { added, updated, skipped, note: 'New buildings get their area on Hermes\'s next run (within 10 minutes).' };
+    }
     case 'jobs_for': {
       const [c] = await findContact(db, accountId, str(a, 'contact'));
       if (!c) return { error: 'No one found by that name or number' };
@@ -172,7 +228,7 @@ export async function handleRpc(db: SupabaseClient, accountId: string, msg: Rpc)
         protocolVersion: typeof msg.params?.protocolVersion === 'string' ? msg.params.protocolVersion : PROTOCOL,
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: 'hermes', version: '1.0.0' },
-        instructions: "Hermes is Imran Miah's WhatsApp CRM for Dubai real estate (leasing and sales). Look up his jobs, promises, chats, deals and listings; send WhatsApp messages as him to people he already chats with, and tick off jobs. Always show Imran the exact message and get his OK before send_message. Never mention White & Co to clients.",
+        instructions: "Hermes is Imran Miah's WhatsApp CRM for Dubai real estate (leasing and sales). Look up his jobs, promises, chats, deals and listings; send WhatsApp messages as him to people he already chats with, and tick off jobs, and add his live and pocket listings. Always show Imran the exact message and get his OK before send_message. Never mention White & Co to clients.",
       });
     case 'ping':
       return reply({});

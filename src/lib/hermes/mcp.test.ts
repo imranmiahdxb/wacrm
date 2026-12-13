@@ -29,3 +29,10 @@ describe('hermes mcp', () => {
     expect(await runTool(db, 'a', 'send_message', { contact: 'Dina', text: 'white and white real estate' })).toEqual({ error: expect.stringContaining('White & Co') });
   });
 });
+
+describe('add_listings', () => {
+  it('needs listings', async () => {
+    expect(await runTool(db, 'a', 'add_listings', {})).toEqual({ error: 'listings needed' });
+    expect(TOOLS.map((t) => t.name)).toContain('add_listings');
+  });
+});
