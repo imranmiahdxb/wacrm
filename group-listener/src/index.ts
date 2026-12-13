@@ -486,7 +486,10 @@ async function showQr(qr: string): Promise<void> {
   try {
     await QRCode.toFile('qr.png', qr, { width: 320, margin: 2 });
     writeFileSync('qr.html', QR_PAGE.replace("${Date.now()}", String(Date.now())));
-    console.log(await QRCode.toString(qr, { type: 'terminal', small: true }));
+    const term = await QRCode.toString(qr, { type: 'terminal', small: true });
+    // For a server with no browser: shown live by server-qr.sh over SSH.
+    writeFileSync('qr.txt', term);
+    console.log(term);
     console.log('Scan with WhatsApp → Settings → Linked devices → Link a device (or open ~/hermes-reader/qr.html).');
   } catch (err) {
     console.error('[reader] could not draw the QR code:', (err as Error).message);
