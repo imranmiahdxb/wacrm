@@ -10,6 +10,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { agentSend } from './agent-send';
+import { logActivity } from './tasks';
 import { layoutOf, loadTowers, matchTower, normTower } from './towers';
 import { ManualSendError } from './reply-outbox';
 
@@ -58,8 +59,15 @@ async function findContact(db: SupabaseClient, accountId: string, q: string) {
   const digits = q.replace(/\D/g, '');
   let query = db.from('contacts').select('id, name, phone, contact_type, temperature, lead_info, ai_summary').eq('account_id', accountId);
   query = digits.length >= 6 ? query.ilike('phone', `%${digits}%`) : query.ilike('name', `%${clean(q)}%`);
-  const { data } = await query.order('updated_at', { ascending: false }).limit(5);
-  return (data ?? []) as Array<{ id: string; name: string | null; phone: string; contact_type: string | null; temperature: string | null; lead_info: Record<string, unknown> | null; ai_summary: string | null }>;
+  const { data } = await query.order('updated_at', { ascending: false }).limit(10);
+  const found = (data ?? []) as Array<{ id: string }>;
+  // Prefer the one you actually chat with (duplicates without a chat come last).
+  if (found.length > 1) {
+    const { data: convs } = await db.from('conversations').select('contact_id, last_message_at').eq('account_id', accountId).in('contact_id', found.map((c) => c.id));
+    const last = new Map((convs ?? []).map((c) => [c.contact_id as string, (c.last_message_at as string | null) ?? '']));
+    found.sort((a, b) => (last.get(b.id) ?? '').localeCompare(last.get(a.id) ?? '') || Number(last.has(b.id)) - Number(last.has(a.id)));
+  }
+  return found.slice(0, 5) as Array<{ id: string; name: string | null; phone: string; contact_type: string | null; temperature: string | null; lead_info: Record<string, unknown> | null; ai_summary: string | null }>;
 }
 
 const label = (c: { name: string | null; phone: string } | null | undefined) => (c ? c.name || `+${c.phone}` : '?');
@@ -141,7 +149,8 @@ export async function runTool(db: SupabaseClient, accountId: string, name: strin
       const matches = await findContact(db, accountId, str(a, 'contact'));
       if (!matches.length) return { error: 'No one found by that name or number' };
       const exact = matches.filter((c) => (c.name ?? '').toLowerCase() === str(a, 'contact').toLowerCase());
-      if (matches.length > 1 && exact.length !== 1 && str(a, 'contact').replace(/\D/g, '').length < 6) {
+      const sameName = new Set(matches.map((c) => (c.name ?? c.phone).toLowerCase())).size === 1; // duplicates of one person
+      if (matches.length > 1 && exact.length !== 1 && !sameName && str(a, 'contact').replace(/\D/g, '').length < 6) {
         return { error: 'More than one person matches. Say which one (use their number).', matches: matches.map((c) => ({ name: c.name, phone: c.phone, type: c.contact_type })) };
       }
       const c = exact.length === 1 ? exact[0] : matches[0];
@@ -149,7 +158,8 @@ export async function runTool(db: SupabaseClient, accountId: string, name: strin
         const sent = await agentSend(db, accountId, { contactId: c.id, text }, now);
         return { queued: true, to: label(c), note: 'It goes out from his phone within a few minutes, at a human pace.', message_id: sent.messageId };
       } catch (e) {
-        return { error: e instanceof ManualSendError ? e.message : 'Could not send' };
+        const why = e instanceof ManualSendError ? e.message : `Could not send: ${(e as Error).message}`;
+        return { error: why, to: label(c), phone: c.phone };
       }
     }
     case 'mark_job_done': {
@@ -238,7 +248,16 @@ export async function handleRpc(db: SupabaseClient, accountId: string, msg: Rpc)
       const name = String(msg.params?.name ?? '');
       if (!TOOLS.some((t) => t.name === name)) return fail(-32602, `Unknown tool: ${name}`);
       try {
-        const out = await runTool(db, accountId, name, (msg.params?.arguments ?? {}) as Args);
+        const args = (msg.params?.arguments ?? {}) as Args;
+        const out = await runTool(db, accountId, name, args);
+        const err = out && typeof out === 'object' && 'error' in out ? String((out as { error: unknown }).error) : undefined;
+        if (name === 'send_message' || name === 'mark_job_done' || name === 'add_listings' || err) {
+          await logActivity(db, accountId, {
+            actor: 'assistant', action: `ai.${name}`,
+            payload: { contact: args.contact, text: typeof args.text === 'string' ? args.text.slice(0, 300) : undefined, count: Array.isArray(args.listings) ? args.listings.length : undefined },
+            result: err ? undefined : 'ok', error: err,
+          }).catch(() => undefined);
+        }
         return reply({ content: [{ type: 'text', text: JSON.stringify(out, null, 1) }], isError: !!(out && typeof out === 'object' && 'error' in out) });
       } catch (e) {
         return reply({ content: [{ type: 'text', text: `Failed: ${(e as Error).message}` }], isError: true });
