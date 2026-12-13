@@ -14,6 +14,11 @@ DIR=/opt/hermes-reader
 : "${CRM_URL:?missing}" "${ACCOUNT_ID:?missing}" "${HERMES_GROUPS_SECRET:?missing}" "${PAIR_PHONE:?missing}"
 
 echo "→ Preparing the server (a few minutes the first time)…"
+# Small servers (1 GB): add 2 GB of swap so installing never runs out of memory.
+if ! swapon --show 2>/dev/null | grep -q /swapfile && [ "$(free -m | awk '/^Mem:/{print $2}')" -lt 3000 ]; then
+  fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile >/dev/null && swapon /swapfile
+  grep -q '^/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+fi
 apt-get update -qq >/dev/null
 apt-get install -y -qq curl ca-certificates rsync >/dev/null
 if ! node -v 2>/dev/null | grep -qE '^v(2[2-9]|[3-9][0-9])\.'; then
@@ -64,7 +69,7 @@ echo "→ Starting it (24/7, and again after any reboot)…"
 pm2 delete hermes-reader >/dev/null 2>&1 || true
 # Exit code 2 = stopped on purpose (logged out / replaced): don't restart it.
 pm2 start dist/index.js --name hermes-reader --cwd "$DIR" --node-args="--env-file=.env" \
-  --stop-exit-codes 2 --max-memory-restart 800M >/dev/null
+  --stop-exit-codes 2 --max-memory-restart 600M >/dev/null
 pm2 startup systemd -u root --hp /root >/dev/null 2>&1 || true
 pm2 save >/dev/null
 
