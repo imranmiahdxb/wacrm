@@ -103,6 +103,11 @@ let mediaReupload: ((m: WAMessage) => Promise<WAMessage>) | null = null;
 // History scroll-back: asks his own phone for older messages of one chat (a message to himself, never to anyone else).
 let historyFetch: ((count: number, key: { remoteJid: string; id: string; fromMe: boolean }, ts: number) => Promise<string>) | null = null;
 let replying = false;
+let replyingSince = 0;
+/** Never wait on WhatsApp for ever: a step that hangs fails after `ms`, so sending can't freeze. */
+function within<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
+  return Promise.race([p, new Promise<T>((_, no) => setTimeout(() => no(new Error(`${what} took too long`)), ms))]);
+}
 const sentTimes: number[] = [];
 const manualTimes: number[] = [];
 
@@ -171,12 +176,19 @@ const between = (a: number, b: number) => a + Math.random() * (b - a);
  * replies only); this side adds its own hourly brake as a second lock.
  */
 async function sendDueReplies(): Promise<void> {
+  // A previous round stuck for 3+ minutes (should never happen now): start again.
+  if (replying && Date.now() - replyingSince > 180_000) {
+    console.warn('[reader] send round was stuck; starting again');
+    replying = false;
+  }
   if (!connected || !activeReplyTools || replying || !SEND_REPLIES) return;
   replying = true;
+  replyingSince = Date.now();
   const t = activeReplyTools;
   try {
     const res = await fetch(`${CRM_URL}/api/hermes/linked/outbox`, {
       method: 'POST',
+      signal: AbortSignal.timeout(30_000),
       headers: { 'Content-Type': 'application/json', 'X-Hermes-Signature': sign(JSON.stringify({ account_id: ACCOUNT_ID, action: 'claim' })) },
       body: JSON.stringify({ account_id: ACCOUNT_ID, action: 'claim' }),
     });
@@ -198,21 +210,21 @@ async function sendDueReplies(): Promise<void> {
       } else {
         const jid = `${digits}@s.whatsapp.net`;
         try {
-          await t.presence('available');
-          if (r.reply_to_wa_id) await t.read([{ remoteJid: jid, id: r.reply_to_wa_id, fromMe: false }]);
+          await within(t.presence('available'), 15_000, 'presence').catch(() => undefined);
+          if (r.reply_to_wa_id) await within(t.read([{ remoteJid: jid, id: r.reply_to_wa_id, fromMe: false }]), 15_000, 'read receipt').catch(() => undefined);
           // His own messages: he already wrote them, so only a short, natural typing moment.
           await sleep(manual ? between(500, 1_500) : between(2_000, 6_000));
-          await t.presence('composing', jid);
+          await within(t.presence('composing', jid), 15_000, 'typing').catch(() => undefined);
           await sleep(manual ? Math.min(4_000, 800 + text.length * 15) : Math.min(25_000, Math.max(2_000, (text.length / 4) * 1000 * between(0.8, 1.2))));
-          await t.presence('paused', jid);
-          const sent = await t.send(jid, { text });
+          await within(t.presence('paused', jid), 15_000, 'typing').catch(() => undefined);
+          const sent = await within(t.send(jid, { text }), 45_000, 'send');
           times.push(Date.now());
           result = { ok: true, wa_message_id: sent?.key?.id ?? null };
         } catch (err) {
           result = { ok: false, error: (err as Error).message.slice(0, 200) };
         } finally {
           if (!manual) await sleep(between(3_000, 10_000));
-          await t.presence('unavailable').catch(() => undefined);
+          await within(t.presence('unavailable'), 15_000, 'presence').catch(() => undefined);
         }
       }
       await post('/api/hermes/linked/outbox', { action: 'result', id: r.id, ...result }).catch((err) =>

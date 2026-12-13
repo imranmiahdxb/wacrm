@@ -127,7 +127,7 @@ export async function queueManualSend(
   const phone = ((conv?.contact as { phone?: string | null } | null)?.phone ?? '').replace(/\D/g, '');
   if (!conv || phone.length < 8) throw new ManualSendError('This chat has no phone number to send to', 404);
   if (!s?.reader_seen_at || now.getTime() - Date.parse(s.reader_seen_at as string) > READER_ONLINE_MS) {
-    throw new ManualSendError('Your Mac reader is offline, so this can’t be sent. Send it from your phone, or check the Mac is on.', 503);
+    throw new ManualSendError('The WhatsApp reader is offline, so this can’t be sent right now. Send it from your phone; the reader is restarted from the server.', 503);
   }
   if ((lastHour ?? 0) >= MANUAL_PER_HOUR) throw new ManualSendError('That’s a lot of messages this hour. Please send the rest from your phone.', 429);
 
