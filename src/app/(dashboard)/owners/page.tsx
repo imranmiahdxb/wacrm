@@ -15,6 +15,7 @@ import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Building2, ChevronLeft, ChevronRight, Loader2, MessageCircle, Phone, Search, Upload } from 'lucide-react';
 import { useCan } from '@/hooks/use-can';
+import { WhatsAppOwners } from '@/components/owners/whatsapp-owners';
 
 const PAGE_SIZE = 50;
 const ENDING_WINDOWS = [0, 30, 60, 90, 120] as const;
@@ -49,7 +50,7 @@ function escapeLike(s: string): string {
   return s.replace(/[%_,()\\]/g, ' ').trim();
 }
 
-export default function OwnersPage() {
+function OwnerDatabase() {
   const t = useTranslations('Owners');
   const supabase = createClient();
   const canImport = useCan('send-messages');
@@ -321,6 +322,24 @@ export default function OwnersPage() {
       </div>
 
       <p className="text-xs text-muted-foreground">{t('importHelp')}</p>
+    </div>
+  );
+}
+
+/** Owners: the ones you deal with on WhatsApp first, then the imported owner database. */
+export default function OwnersPage() {
+  const [tab, setTab] = useState<'whatsapp' | 'database'>('whatsapp');
+  return (
+    <div>
+      <div className="flex gap-1 border-b px-4 pt-4 sm:px-6">
+        {([['whatsapp', 'WhatsApp owners'], ['database', 'Owner database']] as const).map(([k, label]) => (
+          <button key={k} type="button" onClick={() => setTab(k)}
+            className={`-mb-px border-b-2 px-3 py-2 text-sm ${tab === k ? 'border-primary font-medium text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>
+            {label}
+          </button>
+        ))}
+      </div>
+      {tab === 'whatsapp' ? <div className="p-4 sm:p-6"><WhatsAppOwners /></div> : <OwnerDatabase />}
     </div>
   );
 }
