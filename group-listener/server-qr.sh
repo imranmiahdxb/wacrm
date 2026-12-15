@@ -12,11 +12,11 @@ rm -rf "$TMP"
 npm install --no-audit --no-fund --silent >/dev/null 2>&1
 npm run build --silent >/dev/null
 if grep -q '^LINK_WITH=' .env; then sed -i 's/^LINK_WITH=.*/LINK_WITH=qr/' .env; else echo 'LINK_WITH=qr' >> .env; fi
-if ! grep -q '"registered":true' auth/creds.json 2>/dev/null; then rm -rf auth; fi
+if ! grep -q '"me":{' auth/creds.json 2>/dev/null; then rm -rf auth; fi
 rm -f qr.txt qr.png pairing-code.txt
 pm2 restart hermes-reader --update-env >/dev/null
 for _ in $(seq 1 100); do
-  if grep -q '"registered":true' auth/creds.json 2>/dev/null || grep -q '^Linked' pairing-code.txt 2>/dev/null; then
+  if grep -q '"me":{' auth/creds.json 2>/dev/null || grep -q '^Linked' pairing-code.txt 2>/dev/null; then
     clear; echo "LINKED"; exit 0
   fi
   clear

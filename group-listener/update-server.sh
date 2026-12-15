@@ -18,5 +18,5 @@ chmod +x "$DIR/watchdog.sh"
 printf 'SHELL=/bin/bash\nPATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\nHOME=/root\n*/5 * * * * root %s/watchdog.sh\n' "$DIR" > /etc/cron.d/hermes-watchdog
 sleep 8
 pm2 logs hermes-reader --lines 8 --nostream 2>/dev/null | tail -8
-echo "Done. Updated and still linked."
+if grep -q '"me":{' "$DIR/auth/creds.json" 2>/dev/null; then echo "Done. Updated and still linked."; else echo "Updated, but WhatsApp is NOT linked. Re-link from the Mac with link-server-qr.sh."; fi
 echo "Watchdog on. For phone alerts: install the ntfy app and subscribe to: $(cat "$DIR/.alert-topic")"
