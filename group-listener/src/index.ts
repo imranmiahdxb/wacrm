@@ -566,7 +566,8 @@ async function start(): Promise<void> {
 
   sock.ev.on('creds.update', saveCreds);
 
-  const linking = !sock.authState.creds.registered;
+  // Linked = WhatsApp has told us who we are. (`registered` is only set by pairing codes, never by a QR link.)
+  const linking = !sock.authState.creds.me?.id;
   if (linking && LINK_WITH === 'code' && !PAIR_PHONE) {
     console.error('LINK_WITH=code needs PAIR_PHONE (your WhatsApp number, e.g. 971585370247).');
     process.exit(1);
@@ -598,6 +599,8 @@ async function start(): Promise<void> {
       attempts = 0;
       offlineTries = 0;
       connected = true;
+      // Clear an old 'Stopped: …' note so the server watchdog doesn't act on it.
+      if (existsSync('pairing-code.txt') && readFileSync('pairing-code.txt', 'utf8').startsWith('Stopped')) writeFileSync('pairing-code.txt', '');
       // Once: ask the phone for the saved contact names (what WhatsApp Desktop does when linking).
       if (READ_CHATS && !existsSync(BOOK_MARKER)) {
         setTimeout(() => {
