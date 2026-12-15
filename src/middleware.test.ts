@@ -66,7 +66,7 @@ describe("middleware — refreshed auth cookies survive redirects", () => {
 
     // Redirect to /dashboard…
     expect(res.status).toBe(307);
-    expect(res.headers.get("location")).toContain("/todo");
+    expect(res.headers.get("location")).toContain("/board");
     // …and the rotated cookie MUST ride along, otherwise the browser keeps
     // replaying the now-consumed refresh token and the session wedges until
     // the user manually clears cookies.

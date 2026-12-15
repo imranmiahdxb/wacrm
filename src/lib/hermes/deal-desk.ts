@@ -141,7 +141,7 @@ export function parseListings(raw: unknown): ListingSignal[] {
 // Writes
 // ------------------------------------------------------------
 
-async function ownerOf(db: SupabaseClient, accountId: string): Promise<{ owner: string; currency: string } | null> {
+export async function ownerOf(db: SupabaseClient, accountId: string): Promise<{ owner: string; currency: string } | null> {
   const { data } = await db.from('accounts').select('owner_user_id, default_currency').eq('id', accountId).maybeSingle();
   return data?.owner_user_id ? { owner: data.owner_user_id as string, currency: (data.default_currency as string | null) ?? 'AED' } : null;
 }
@@ -243,7 +243,7 @@ export async function fileDeal(db: SupabaseClient, accountId: string, contactId:
 }
 
 /** Marry it with the other side's deal on the same unit; once agreed, other tenants on the unit go back to finding another unit. */
-async function afterDealChange(db: SupabaseClient, accountId: string, dealId: string): Promise<void> {
+export async function afterDealChange(db: SupabaseClient, accountId: string, dealId: string): Promise<void> {
   await linkByUnit(db, accountId, dealId).catch((e) => console.error('[deal-desk] link:', e));
   await closeRivals(db, accountId, dealId).catch((e) => console.error('[deal-desk] rivals:', e));
 }

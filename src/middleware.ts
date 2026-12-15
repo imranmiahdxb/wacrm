@@ -63,7 +63,7 @@ export async function middleware(request: NextRequest) {
       url.pathname = `/join/${encodeURIComponent(inviteToken)}`
       url.search = ''
     } else {
-      url.pathname = '/todo'
+      url.pathname = '/board'
       url.search = ''
     }
     return withRefreshedCookies(NextResponse.redirect(url))
@@ -72,7 +72,7 @@ export async function middleware(request: NextRequest) {
   // Protected pages - redirect to login if not authenticated
   // Every top-level route under src/app/(dashboard)/ belongs here —
   // middleware.test.ts reads that directory and fails on a missing one.
-  const protectedPaths = ['/dashboard', '/inbox', '/contacts', '/owners', '/listings', '/market', '/send', '/todo', '/calendar', '/pipelines', '/broadcasts', '/automations', '/flows', '/agents', '/notifications', '/settings']
+  const protectedPaths = ['/dashboard', '/inbox', '/contacts', '/owners', '/listings', '/market', '/send', '/todo', '/board', '/calendar', '/pipelines', '/broadcasts', '/automations', '/flows', '/agents', '/notifications', '/settings']
   const isPhoneApp = request.nextUrl.pathname === '/m' || request.nextUrl.pathname.startsWith('/m/')
   if (!user && (isPhoneApp || protectedPaths.some(path => request.nextUrl.pathname.startsWith(path)))) {
     const url = request.nextUrl.clone()

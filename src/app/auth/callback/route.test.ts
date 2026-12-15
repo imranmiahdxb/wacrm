@@ -56,7 +56,7 @@ describe('GET /auth/callback', () => {
 
   it('defaults next to /todo when absent', async () => {
     const res = await GET(request('code=abc'));
-    expect(res.headers.get('location')).toBe('/todo');
+    expect(res.headers.get('location')).toBe('/board');
   });
 
   // `next` is attacker-controllable query input: the callback has just
@@ -64,7 +64,7 @@ describe('GET /auth/callback', () => {
   it('refuses an off-origin next and falls back to /todo', async () => {
     for (const next of ['//evil.example', 'https://evil.example', '/\\x']) {
       const res = await GET(request(`code=abc&next=${encodeURIComponent(next)}`));
-      expect(res.headers.get('location')).toBe('/todo');
+      expect(res.headers.get('location')).toBe('/board');
     }
   });
 
