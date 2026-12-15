@@ -13,6 +13,9 @@ import { agentSend } from './agent-send';
 import { logActivity } from './tasks';
 import { layoutOf, loadTowers, matchTower, normTower } from './towers';
 import { ManualSendError } from './reply-outbox';
+import { loadBoard, waitLabel } from './board';
+import { markPaid, patchDeal, type DealPatch } from './board-actions';
+import { addLeads, loadOutreachDay, type LeadInput } from './outreach';
 
 export const PROTOCOL = '2025-06-18';
 
@@ -53,12 +56,18 @@ export const TOOLS = [
     url: { type: 'string', description: 'Portal link' },
   }, required: ['building', 'unit', 'kind'] } } }, required: ['listings'] } },
   { name: 'jobs_for', description: 'Open jobs for one person (name or phone).', inputSchema: { type: 'object', properties: { contact: { type: 'string' } }, required: ['contact'] } },
+  { name: 'money_board', description: "Imran's Money Board: cash received this month vs target, weighted pipeline (never cash), replies owed, outreach done, and Reply Now (who is waiting on him, most commission first). Use this first thing each day.", inputSchema: { type: 'object', properties: {} } },
+  { name: 'update_deal', description: "Change a person's open deal: stage (viewing, offer, agreed, or a stage name like 'Contract & Ejari' or 'Lost'), est_commission (AED override, null = normal rule), next_action, salesforce_enquiry_id (E-123456).", inputSchema: { type: 'object', properties: { contact: { type: 'string', description: 'Name or phone' }, stage: { type: 'string' }, est_commission: { type: ['number', 'null'] }, next_action: { type: 'string' }, salesforce_enquiry_id: { type: 'string' } }, required: ['contact'] } },
+  { name: 'mark_paid', description: 'Money received on a deal: moves it to Paid and adds it to cash this month. Only when Imran says the money is in.', inputSchema: { type: 'object', properties: { contact: { type: 'string', description: 'Name or phone' }, amount_received: { type: 'number', description: 'AED' }, date: { type: 'string', description: 'YYYY-MM-DD, default today' } }, required: ['contact', 'amount_received'] } },
+  { name: 'outreach_today', description: "Today's owner outreach batch: each owner, the drafted first message and its status (pending / approved / sent / replied / skipped). Imran approves each one in Hermes; nothing is sent from here.", inputSchema: { type: 'object', properties: {} } },
+  { name: 'add_outreach_owners', description: "Add owners from the cold-call sheet to the outreach pool (up to 200 at a time). category: regis_crown (St Regis / Burj Crown owners), expired (listing expired), renewal (tenancy ending; give renewal_date YYYY-MM-DD), revival (old database owner). Matched on the last 9 digits, so re-adding updates.", inputSchema: { type: 'object', properties: { owners: { type: 'array', items: { type: 'object', properties: { phone: { type: 'string' }, name: { type: 'string' }, category: { type: 'string', enum: ['regis_crown', 'expired', 'renewal', 'revival'] }, building: { type: 'string' }, unit: { type: 'string' }, note: { type: 'string' }, renewal_date: { type: 'string' } }, required: ['phone', 'category'] } } }, required: ['owners'] } },
 ] as const;
 
 async function findContact(db: SupabaseClient, accountId: string, q: string) {
   const digits = q.replace(/\D/g, '');
   let query = db.from('contacts').select('id, name, phone, contact_type, temperature, lead_info, ai_summary').eq('account_id', accountId);
-  query = digits.length >= 6 ? query.ilike('phone', `%${digits}%`) : query.ilike('name', `%${clean(q)}%`);
+  // A full number in any format (+971 / 00971 / 05x) matches on its last 9 digits.
+  query = digits.length >= 9 ? query.eq('phone9', digits.slice(-9)) : digits.length >= 6 ? query.ilike('phone', `%${digits}%`) : query.ilike('name', `%${clean(q)}%`);
   const { data } = await query.order('updated_at', { ascending: false }).limit(10);
   const found = (data ?? []) as Array<{ id: string }>;
   // Prefer the one you actually chat with (duplicates without a chat come last).
@@ -216,6 +225,40 @@ export async function runTool(db: SupabaseClient, accountId: string, name: strin
         }
       }
       return { added, updated, skipped, note: 'New buildings get their area on Hermes\'s next run (within 10 minutes).' };
+    }
+    case 'money_board': {
+      const b = await loadBoard(db, accountId, now);
+      return { summary: b.summary, reply_now: b.columns.reply_now.slice(0, 30).map((c) => ({ who: c.name, type: c.contact_type, stage: c.stage, unit: c.unit, est_commission: c.est_commission, waiting: waitLabel(c.wait_hours), last_message: c.last_msg_text, next_action: c.next_action })),
+        columns: Object.fromEntries(Object.entries(b.columns).map(([k, v]) => [k, v.length])) };
+    }
+    case 'update_deal':
+    case 'mark_paid': {
+      const [c] = await findContact(db, accountId, str(a, 'contact'));
+      if (!c) return { error: 'No one found by that name or number' };
+      const { data: deal } = await db.from('deals').select('id, title').eq('account_id', accountId).eq('contact_id', c.id).neq('status', 'lost')
+        .order('updated_at', { ascending: false }).limit(1).maybeSingle();
+      if (!deal) return { error: `${label(c)} has no deal` };
+      try {
+        if (name === 'mark_paid') {
+          await markPaid(db, accountId, deal.id as string, Number(a.amount_received), typeof a.date === 'string' ? a.date : null, now);
+          return { ok: true, deal: deal.title, paid: Number(a.amount_received) };
+        }
+        const patch: DealPatch = {};
+        for (const k of ['stage', 'est_commission', 'next_action', 'salesforce_enquiry_id'] as const) if (k in a) (patch as Record<string, unknown>)[k] = a[k];
+        await patchDeal(db, accountId, deal.id as string, patch);
+        return { ok: true, deal: deal.title, changed: Object.keys(patch) };
+      } catch (e) {
+        return { error: (e as Error).message };
+      }
+    }
+    case 'outreach_today': {
+      const d = await loadOutreachDay(db, accountId, now);
+      return { date: d.date, target: d.target, done: d.done, counts: d.counts, pool: d.pool, owners: d.rows.map((r) => ({ who: r.name || r.phone, kind: r.category_label, unit: [r.building, r.unit].filter(Boolean).join(' '), status: r.status, message: r.message })) };
+    }
+    case 'add_outreach_owners': {
+      const owners = Array.isArray(a.owners) ? (a.owners as LeadInput[]).slice(0, 200) : [];
+      if (!owners.length) return { error: 'owners must be a list' };
+      return await addLeads(db, accountId, owners, 'grok');
     }
     case 'jobs_for': {
       const [c] = await findContact(db, accountId, str(a, 'contact'));
