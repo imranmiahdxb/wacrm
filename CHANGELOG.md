@@ -2,6 +2,14 @@
 
 Also served at GET /api/v1/changelog.
 
+## 2.3.0 — 2026-12-15
+
+- Owner outreach (/outreach): a daily batch of drafted first messages, 10 St Regis / Burj Crown, 10 expired, 5 renewals, 5 revivals, ramping 10 → 20 → 30 a day.
+- Each row: Approve, Edit, Skip. Approved messages go out 2–5 minutes apart from his WhatsApp; two failures in a day pause outreach.
+- Replies are tracked automatically and land in Reply Now. Nobody is messaged twice within 30 days; owners with a live deal are left out.
+- New endpoints: GET /api/v1/outreach/today, POST /api/v1/outreach/{id}/approve, POST /api/v1/outreach/{id}/skip, POST /api/v1/outreach/owners.
+- Tenant and landlord deals are no longer linked into one deal automatically.
+
 ## 2.2.0 — 2026-12-15
 
 - Contacts carry phone9 (last 9 digits, indexed); contact lookup by phone uses it.

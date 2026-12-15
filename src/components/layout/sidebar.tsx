@@ -10,7 +10,7 @@ import { useTotalUnread } from "@/hooks/use-total-unread";
 import { useUnreadNotifications } from "@/hooks/use-unread-notifications";
 import {
   CalendarDays,
-  ListTodo, Banknote,
+  ListTodo, Banknote, Send,
   Building2,
   LayoutGrid,
   Radar,
@@ -93,6 +93,7 @@ interface NavItem {
 
 const navItems: NavItem[] = [
   { href: "/board", labelKey: "board", icon: Banknote },
+  { href: "/outreach", labelKey: "outreach", icon: Send },
   { href: "/todo", labelKey: "todo", icon: ListTodo },
   { href: "/inbox", labelKey: "inbox", icon: MessageSquare },
   { href: "/pipelines", labelKey: "pipelines", icon: GitBranch },

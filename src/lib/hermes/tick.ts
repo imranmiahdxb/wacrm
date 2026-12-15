@@ -13,9 +13,9 @@ import { chaseStuckDeals, deliverNote, rematchAll, sendBrief } from './autopilot
 import { expireStaleJobs } from './focus';
 import { runAftercare } from './aftercare';
 import { cleanJobs } from './job-cleanup';
+import { buildBatch, syncOutreach } from './outreach';
 import { refreshOpenListings } from './listing-desk';
 import { placeUnits } from './towers';
-import { scanSharedDocs } from './deal-link';
 import { needsPlaybook, refreshPlaybook } from './playbook';
 import { loadScore, monthLine, weekPlanText } from './scoreboard';
 import { autoSortContact } from './auto-sort';
@@ -110,6 +110,8 @@ export async function runTick(db: SupabaseClient, accountId: string, now = new D
     await chaseStuckDeals(db, accountId, now).catch((e) => console.error('[tick] stuck deals failed:', e));
     // Owners and tenants looked after: thank-yous, check-ins, renewals, updates to quiet owners.
     await runAftercare(db, accountId, timezone, now).catch((e) => console.error('[tick] aftercare failed:', e));
+    // Owner outreach: the morning's batch of drafted first messages, ready for the 9–11 block.
+    await buildBatch(db, accountId, now).catch((e) => console.error('[tick] outreach batch failed:', e));
     if (s?.brief_enabled !== false) {
       const score = await loadScore(db, accountId, timezone, now).catch(() => null);
       const extra = [score ? monthLine(score) : null, expired + cleaned.junk + cleaned.duplicates ? `🧹 Cleared ${expired + cleaned.junk + cleaned.duplicates} old or duplicate job${expired + cleaned.junk + cleaned.duplicates > 1 ? 's' : ''}` : null].filter(Boolean) as string[];
@@ -204,8 +206,9 @@ export async function runTick(db: SupabaseClient, accountId: string, now = new D
     await analyzeLead(db, accountId, row.contact_id as string, row.id as string, { operatorName, timezone, now });
   }
 
-  // One deal per transaction: his contracts sent to a tenant and an owner marry their deals.
-  if (left()) await scanSharedDocs(db, accountId, now).catch((e) => console.error('[tick] deal link failed:', e));
+  // Tenant and landlord deals are no longer married automatically (Imran's call, 15 Dec).
+  // Outreach: approved → sent, sent → replied.
+  if (left()) await syncOutreach(db, accountId, now).catch((e) => console.error('[tick] outreach sync failed:', e));
 
   // Listing desk: units being collected or waiting to go live.
   if (left()) await refreshOpenListings(db, accountId, now).catch((e) => console.error('[tick] listing desk failed:', e));

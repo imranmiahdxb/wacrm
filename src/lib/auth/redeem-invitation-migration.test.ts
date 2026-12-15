@@ -26,6 +26,9 @@ const tablesWithoutDomainData = new Set([
   "towers",
   // Keys for outside AIs: made by the owner, never carried across.
   "ai_keys",
+  // Owner outreach pool and daily batches: made from contacts, which are checked.
+  "outreach_leads",
+  "outreach_queue",
 ]);
 
 function accountScopedTables(): Set<string> {

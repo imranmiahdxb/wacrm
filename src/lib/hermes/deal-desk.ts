@@ -14,7 +14,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { matchClient, matchUnit } from './autopilot';
 import { startListing } from './listing-desk';
-import { closeRivals, linkByUnit } from './deal-link';
+import { closeRivals } from './deal-link';
 
 export type DealKind = 'rent' | 'sale';
 export type DealStage = 'listing' | 'enquiry' | 'viewing' | 'offer' | 'agreed' | 'paperwork' | 'won' | 'lost';
@@ -242,9 +242,9 @@ export async function fileDeal(db: SupabaseClient, accountId: string, contactId:
   if (made && deal.confidence < ASK_BELOW) await askToCheck(db, accountId, contactId, made.id as string, who, PIPELINES[deal.kind].name, stageName(next.index), false);
 }
 
-/** Marry it with the other side's deal on the same unit; once agreed, other tenants on the unit go back to finding another unit. */
+/** Once agreed, other tenants on the unit go back to finding another unit. */
 export async function afterDealChange(db: SupabaseClient, accountId: string, dealId: string): Promise<void> {
-  await linkByUnit(db, accountId, dealId).catch((e) => console.error('[deal-desk] link:', e));
+  // Tenant and landlord deals are no longer married automatically (Imran's call, 15 Dec): each chat keeps its own deal.
   await closeRivals(db, accountId, dealId).catch((e) => console.error('[deal-desk] rivals:', e));
 }
 

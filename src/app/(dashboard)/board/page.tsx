@@ -131,10 +131,10 @@ function Strip({ board, onRefresh }: { board: Board; onRefresh: () => void }) {
         <div className="text-[11px] text-muted-foreground">Agreed 80% {aed(s.pipeline_agreed_weighted)} · Offer 40% {aed(s.pipeline_offer_weighted)}</div>
       </div>
       <div className="grid grid-cols-2 gap-2 lg:contents">
-        <div className="rounded-lg border p-3">
+        <Link href="/outreach" className="rounded-lg border p-3 hover:border-primary/50">
           <div className="text-xs text-muted-foreground">Owner outreach today</div>
           <div className="mt-1 text-lg font-semibold">{s.outreach_done_today} / {s.outreach_target}</div>
-        </div>
+        </Link>
         <div className="relative rounded-lg border p-3">
           <div className="text-xs text-muted-foreground">Replies owed</div>
           <div className={`mt-1 text-lg font-semibold ${s.replies_owed ? "text-red-600" : ""}`}>{s.replies_owed}</div>

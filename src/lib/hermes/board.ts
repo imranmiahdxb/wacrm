@@ -179,7 +179,7 @@ export async function loadBoard(db: SupabaseClient, accountId: string, now = new
       .neq('status', 'closed')
       .gte('last_inbound_at', since)
       .limit(1000),
-    db.from('assistant_settings').select('cash_target').eq('account_id', accountId).maybeSingle(),
+    db.from('assistant_settings').select('cash_target, outreach_started_on').eq('account_id', accountId).maybeSingle(),
     countOutreachToday(db, accountId, now),
   ]);
   const deals = ((dealsRes.data ?? []) as unknown as DealRow[]).filter((d) => d.status !== 'lost' && d.stage?.name !== 'Lost');
@@ -312,16 +312,23 @@ export async function loadBoard(db: SupabaseClient, accountId: string, now = new
       pipeline_offer_weighted: offerW,
       replies_owed: columns.reply_now.length,
       outreach_done_today: outreachCount,
-      outreach_target: 30,
+      outreach_target: outreachRamp((settingsRes.data as { outreach_started_on?: string | null } | null)?.outreach_started_on ?? null, dubaiIso(now)!.slice(0, 10)),
       month_start: dubaiIso(monthStart)!,
       generated_at: dubaiIso(now)!,
     },
   };
 }
 
-/** Owner touches sent today (filled in once the outreach queue exists; 0 until then). */
+/** Owner outreach ramps 10 → 20 → 30 a day from its first batch (same rule as outreach.rampTarget). */
+export function outreachRamp(startedOn: string | null, today: string): number {
+  if (!startedOn) return 10;
+  const days = Math.floor((Date.parse(today) - Date.parse(startedOn)) / 86400_000);
+  return days < 7 ? 10 : days < 14 ? 20 : 30;
+}
+
+/** Owners messaged today from the outreach queue (sent, or already replied). */
 async function countOutreachToday(db: SupabaseClient, accountId: string, now: Date): Promise<number> {
   const { count, error } = await db.from('outreach_queue').select('id', { count: 'exact', head: true })
-    .eq('account_id', accountId).eq('status', 'sent').gte('sent_at', dubaiDayStart(now).toISOString());
+    .eq('account_id', accountId).eq('batch_date', dubaiIso(now)!.slice(0, 10)).in('status', ['sent', 'replied']);
   return error ? 0 : count ?? 0;
 }
