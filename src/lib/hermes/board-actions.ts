@@ -106,3 +106,49 @@ export function cleanEnquiryId(v: unknown): string | null {
   if (!/^E-?\d{3,10}$/.test(s)) throw new BoardError('Salesforce Enquiry ID should look like E-734548');
   return s.startsWith('E-') ? s : `E-${s.slice(1)}`;
 }
+
+export interface DealPatch {
+  stage?: string;
+  est_commission?: number | null;
+  next_action?: string | null;
+  salesforce_enquiry_id?: string | null;
+}
+
+/**
+ * PATCH a deal from Hercules. `stage` is a board column (viewing / offer / agreed)
+ * or a stage name in the deal's pipeline ("Contract & Ejari"). `est_commission`
+ * sets the deal's commission override (null goes back to the pipeline rule).
+ * Same body twice = same result.
+ */
+export async function patchDeal(db: SupabaseClient, accountId: string, dealId: string, b: DealPatch): Promise<void> {
+  const { data: d } = await db.from('deals').select('id, pipeline_id').eq('account_id', accountId).eq('id', dealId).maybeSingle();
+  if (!d) throw new BoardError('Deal not found', 404);
+  const upd: Record<string, unknown> = {};
+  if ('est_commission' in b) {
+    if (b.est_commission !== null && !(Number(b.est_commission) >= 0)) throw new BoardError('est_commission must be a number (AED) or null');
+    upd.commission_override = b.est_commission === null ? null : Number(b.est_commission);
+  }
+  if ('next_action' in b) {
+    if (b.next_action !== null && typeof b.next_action !== 'string') throw new BoardError('next_action must be text or null');
+    upd.next_action = b.next_action ? b.next_action.trim().slice(0, 300) || null : null;
+  }
+  if ('salesforce_enquiry_id' in b) upd.salesforce_enquiry_id = cleanEnquiryId(b.salesforce_enquiry_id);
+  if (b.stage !== undefined) {
+    const s = String(b.stage).trim();
+    if (s === 'paid') throw new BoardError('Use POST /api/v1/deals/{id}/paid to mark it paid');
+    if (s === 'reply_now') throw new BoardError('Reply Now fills itself from WhatsApp');
+    if (['viewing', 'offer', 'agreed'].includes(s)) {
+      await moveCard(db, accountId, { cardId: dealId, to: s as BoardColumn });
+    } else {
+      const { data: st } = await db.from('pipeline_stages').select('id, name').eq('pipeline_id', d.pipeline_id).ilike('name', s).maybeSingle();
+      if (!st) throw new BoardError(`Unknown stage "${s}". Use viewing, offer, agreed, or a stage name from the deal's pipeline`);
+      upd.stage_id = st.id;
+      upd.status = st.name === 'Lost' ? 'lost' : 'open';
+    }
+  }
+  if (Object.keys(upd).length) {
+    const { error } = await db.from('deals').update(upd).eq('id', dealId);
+    if (error) throw new BoardError('Could not update the deal', 500);
+    if (upd.stage_id) await afterDealChange(db, accountId, dealId);
+  }
+}

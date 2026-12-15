@@ -16,6 +16,7 @@ import {
   resolveAuditUserId,
   ContactError,
 } from '@/lib/api/v1/contacts';
+import { findContactByPhone9 } from '@/lib/hermes/phone9';
 
 export async function GET(
   request: Request,
@@ -24,6 +25,11 @@ export async function GET(
   try {
     const ctx = await requireApiKey(request, 'contacts:read');
     const { id } = await params;
+    // A phone number instead of an id: matched on its last 9 digits (+971 / 00971 / 05x all match).
+    if (/^\+?\d[\d\s-]{6,}$/.test(decodeURIComponent(id))) {
+      const found = await findContactByPhone9(ctx.supabase, ctx.accountId, decodeURIComponent(id));
+      return found ? ok(found) : fail('not_found', 'No contact with that number', 404);
+    }
     const contact = await getContactById(ctx.supabase, ctx.accountId, id);
     if (!contact) return fail('not_found', 'Contact not found', 404);
     return ok(contact);

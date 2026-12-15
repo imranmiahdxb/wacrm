@@ -25,6 +25,8 @@ export const API_SCOPES = [
   'tasks:write',
   'calls:write',
   'assistant:control',
+  'board:read',
+  'deals:write',
 ] as const;
 
 export type ApiScope = (typeof API_SCOPES)[number];
@@ -42,6 +44,8 @@ export const SCOPE_DESCRIPTIONS: Record<ApiScope, string> = {
   'tasks:write': 'Create, complete and snooze tasks',
   'calls:write': 'Log call notes and book the follow-up',
   'assistant:control': 'Run the assistant: cover mode, the sending switch, drafts, client notes and the send list',
+  'board:read': 'Read the Money Board, Reply Now, the cash/pipeline summary and owner outreach',
+  'deals:write': 'Move deals, set commission, next action and Salesforce ID, and mark them paid',
 };
 
 /** Type-narrow an unknown value into a valid `ApiScope`. */

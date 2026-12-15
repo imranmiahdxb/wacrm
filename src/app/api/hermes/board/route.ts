@@ -2,7 +2,7 @@
 import { NextResponse } from 'next/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { supabaseAdmin } from '@/lib/ai/admin-client';
-import { boardTimings, loadBoard } from '@/lib/hermes/board';
+import { loadBoard } from '@/lib/hermes/board';
 
 export async function GET() {
   try {
@@ -10,7 +10,7 @@ export async function GET() {
     const { accountId } = await requireRole('agent');
     const t1 = Date.now();
     const board = await loadBoard(supabaseAdmin(), accountId);
-    return NextResponse.json(board, { headers: { 'Server-Timing': `auth;dur=${t1 - t0}, board;dur=${Date.now() - t1}, q1;dur=${boardTimings.first}, q2;dur=${boardTimings.second}` } });
+    return NextResponse.json(board, { headers: { 'Server-Timing': `auth;dur=${t1 - t0}, board;dur=${Date.now() - t1}` } });
   } catch (err) {
     return toErrorResponse(err);
   }

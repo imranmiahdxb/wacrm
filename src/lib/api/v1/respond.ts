@@ -82,9 +82,25 @@ export function rateLimited(result: RateLimitResult): ApiError {
   );
 }
 
+const UTC_ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|\+00:00|\+00)$/;
+
+/** Every timestamp on the wire carries the Dubai offset (+04:00); the instant is unchanged. */
+export function toDubaiTimes<T>(v: T): T {
+  if (typeof v === 'string') {
+    if (!UTC_ISO.test(v)) return v;
+    const ms = Date.parse(v);
+    return (Number.isFinite(ms) ? new Date(ms + 4 * 3600_000).toISOString().replace(/\.\d{3}Z$/, '+04:00') : v) as T;
+  }
+  if (Array.isArray(v)) return v.map(toDubaiTimes) as T;
+  if (v && typeof v === 'object') {
+    return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, toDubaiTimes(x)])) as T;
+  }
+  return v;
+}
+
 /** Success envelope: `{ data: <payload> }`. */
 export function ok<T>(data: T, status = 200): NextResponse {
-  return NextResponse.json({ data }, { status });
+  return NextResponse.json({ data: toDubaiTimes(data) }, { status });
 }
 
 /**
@@ -94,7 +110,7 @@ export function ok<T>(data: T, status = 200): NextResponse {
  * `null` on the last page. See `src/lib/api/v1/pagination.ts`.
  */
 export function okList<T>(items: T[], nextCursor: string | null): NextResponse {
-  return NextResponse.json({ data: items, meta: { next_cursor: nextCursor } });
+  return NextResponse.json({ data: toDubaiTimes(items), meta: { next_cursor: nextCursor } });
 }
 
 /**
