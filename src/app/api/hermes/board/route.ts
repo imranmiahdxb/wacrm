@@ -2,12 +2,15 @@
 import { NextResponse } from 'next/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { supabaseAdmin } from '@/lib/ai/admin-client';
-import { loadBoard } from '@/lib/hermes/board';
+import { boardTimings, loadBoard } from '@/lib/hermes/board';
 
 export async function GET() {
   try {
+    const t0 = Date.now();
     const { accountId } = await requireRole('agent');
-    return NextResponse.json(await loadBoard(supabaseAdmin(), accountId));
+    const t1 = Date.now();
+    const board = await loadBoard(supabaseAdmin(), accountId);
+    return NextResponse.json(board, { headers: { 'Server-Timing': `auth;dur=${t1 - t0}, board;dur=${Date.now() - t1}, q1;dur=${boardTimings.first}, q2;dur=${boardTimings.second}` } });
   } catch (err) {
     return toErrorResponse(err);
   }

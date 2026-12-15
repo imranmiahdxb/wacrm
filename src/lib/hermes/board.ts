@@ -161,7 +161,10 @@ type DealRow = {
 const CONTACT_COLS = 'id, name, phone, contact_type, lead_info, salesforce_enquiry_id, ignored, do_not_contact';
 const CHAT_COLS = `id, contact_id, last_message_text, last_message_at, last_inbound_at, last_reply_at, reply_cleared_at`;
 
+export const boardTimings: Record<string, number> = {};
+
 export async function loadBoard(db: SupabaseClient, accountId: string, now = new Date()): Promise<Board> {
+  const t0 = Date.now();
   const nowMs = now.getTime();
   const monthStart = dubaiMonthStart(now);
   const since = new Date(nowMs - REPLY_LOOKBACK_DAYS * 86400_000).toISOString();
@@ -182,6 +185,7 @@ export async function loadBoard(db: SupabaseClient, accountId: string, now = new
     db.from('assistant_settings').select('cash_target').eq('account_id', accountId).maybeSingle(),
     countOutreachToday(db, accountId, now),
   ]);
+  boardTimings.first = Date.now() - t0;
   const deals = ((dealsRes.data ?? []) as unknown as DealRow[]).filter((d) => d.status !== 'lost' && d.stage?.name !== 'Lost');
   const owedChats = ((owedRes.data ?? []) as unknown as ChatRow[]).filter((c) => replyOwed(c, nowMs));
 
@@ -197,6 +201,7 @@ export async function loadBoard(db: SupabaseClient, accountId: string, now = new
           .order('due_at', { ascending: true, nullsFirst: false }).limit(2000)
       : Promise.resolve({ data: [] }),
   ]);
+  boardTimings.second = Date.now() - t0;
   const chatByContact = new Map<string, ChatRow>();
   for (const c of [...((dealChatsRes.data ?? []) as ChatRow[]), ...owedChats]) {
     const prev = chatByContact.get(c.contact_id);
