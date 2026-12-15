@@ -2,6 +2,11 @@
 
 Also served at GET /api/v1/changelog.
 
+## 2.2.0 — 2026-12-15
+
+- Contacts carry phone9 (last 9 digits, indexed); contact lookup by phone uses it.
+- Morning sweep closes Hermes jobs with no deal and no activity for 14 days (never promises or future jobs) and keeps one open job of each kind per person.
+
 ## 2.1.0 — 2026-12-15
 
 - Money Board is the home page (/board): Reply Now → Viewing Booked → Offer / Negotiating → Agreed / Contracts → Paid.

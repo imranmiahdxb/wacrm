@@ -12,7 +12,7 @@ export async function findContactByPhone9(db: SupabaseClient, accountId: string,
   if (!p9) return null;
   const { data: rows } = await db.from('contacts')
     .select('id, name, phone, email, contact_type, salesforce_enquiry_id, lead_info, temperature, created_at, updated_at')
-    .eq('account_id', accountId).like('phone_normalized', `%${p9}`).order('updated_at', { ascending: false }).limit(5);
+    .eq('account_id', accountId).eq('phone9', p9).order('updated_at', { ascending: false }).limit(5);
   const ct = (rows ?? []).find((r) => phone9(r.phone as string) === p9);
   if (!ct) return null;
   const [{ data: deals }, { data: chat }] = await Promise.all([

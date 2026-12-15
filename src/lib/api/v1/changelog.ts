@@ -4,6 +4,14 @@ export interface ChangeEntry { date: string; version: string; changes: string[] 
 export const CHANGELOG: ChangeEntry[] = [
   {
     date: '2026-12-15',
+    version: '2.2.0',
+    changes: [
+      'Contacts carry phone9 (last 9 digits, indexed); contact lookup by phone uses it.',
+      'Morning sweep closes Hermes jobs with no deal and no activity for 14 days (never promises or future jobs) and keeps one open job of each kind per person.',
+    ],
+  },
+  {
+    date: '2026-12-15',
     version: '2.1.0',
     changes: [
       'Money Board is the home page (/board): Reply Now → Viewing Booked → Offer / Negotiating → Agreed / Contracts → Paid.',
