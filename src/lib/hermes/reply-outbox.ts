@@ -113,7 +113,7 @@ export class ManualSendError extends Error {
 export async function queueManualSend(
   db: SupabaseClient,
   accountId: string,
-  r: { conversationId: string; text: string; senderId: string | null },
+  r: { conversationId: string; text: string; senderId: string | null; sendAfter?: Date },
   now = new Date(),
 ): Promise<{ messageId: string }> {
   const text = r.text.trim();
@@ -143,7 +143,7 @@ export async function queueManualSend(
   await db.from('conversations').update({ last_message_text: text.slice(0, 500), last_message_at: now.toISOString() }).eq('id', conv.id);
   const { error: qErr } = await db.from('reply_outbox').insert({
     account_id: accountId, contact_id: conv.contact_id, conversation_id: conv.id, to_phone: phone, text,
-    send_after: now.toISOString(), kind: 'manual', message_row_id: msg.id, sent_by: r.senderId,
+    send_after: (r.sendAfter ?? now).toISOString(), kind: 'manual', message_row_id: msg.id, sent_by: r.senderId,
   });
   if (qErr) {
     await db.from('messages').update({ status: 'failed', error_title: 'Could not queue' }).eq('id', msg.id);

@@ -3,6 +3,14 @@ export interface ChangeEntry { date: string; version: string; changes: string[] 
 
 export const CHANGELOG: ChangeEntry[] = [
   {
+    date: '2026-12-17',
+    version: '2.4.0',
+    changes: [
+      'Hermes can now send the first message to a new number (outreach) through send_message (Grok) and POST /api/v1/messages: max 10 an hour and 30 a day, 2–5 minutes apart. New numbers are saved as contacts automatically.',
+      'Responses say first_contact, contact_created and when it goes out (send_after / goes_out_at).',
+    ],
+  },
+  {
     date: '2026-12-15',
     version: '2.3.0',
     changes: [

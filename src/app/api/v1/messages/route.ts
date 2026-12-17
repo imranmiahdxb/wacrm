@@ -82,7 +82,9 @@ export async function POST(request: Request) {
             whatsapp_message_id: null,
             conversation_id: sent.conversationId,
             contact_id: sent.contactId,
-            contact_created: false,
+            contact_created: sent.contactCreated,
+            first_contact: sent.firstContact,
+            send_after: sent.sendAfter,
             queued: true,
           },
           201

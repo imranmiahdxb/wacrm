@@ -41,7 +41,7 @@ export const TOOLS = [
   { name: 'search_messages', description: 'Search all WhatsApp chats for words (a building, a unit, a name, a price).', inputSchema: { type: 'object', properties: { query: { type: 'string' }, days: { type: 'number', description: 'How far back, default 30, max 365' } }, required: ['query'] } },
   { name: 'pipeline', description: 'Open deals: stage, value, unit, tenant/buyer and owner, and the next job. Optional stage filter (e.g. Viewing, Offer, Agreed).', inputSchema: { type: 'object', properties: { stage: { type: 'string' } } } },
   { name: 'listings', description: 'Units Hermes has picked up, by area, tower and bedrooms, with rent or price and who sent them. All filters optional.', inputSchema: { type: 'object', properties: { area: { type: 'string', description: 'e.g. Downtown Dubai, La Mer, Mina Rashid & Maritime City' }, tower: { type: 'string' }, beds: { type: 'number' }, include_let: { type: 'boolean' } } } },
-  { name: 'send_message', description: "Send a WhatsApp message as Imran to someone who has messaged him before (name or phone). It goes out through his phone at a human pace. Write as Imran: short, warm, professional. Don't name White & Co unless they asked which company he works for; then set company_question true. Confirm the exact text with Imran before sending.", inputSchema: { type: 'object', properties: { contact: { type: 'string', description: 'Name or phone of someone he already chats with' }, text: { type: 'string', description: 'The message, exactly as it should go out' }, company_question: { type: 'boolean', description: 'True only when this replies to them asking which company Imran works for' } }, required: ['contact', 'text'] } },
+  { name: 'send_message', description: "Send a WhatsApp message as Imran (name or phone). Works for new numbers too (outreach): first messages to new numbers are capped at 10 an hour and 30 a day and go out 2–5 minutes apart. It goes out through his phone at a human pace. Write as Imran: short, warm, professional. Don't name White & Co unless they asked which company he works for; then set company_question true. Confirm the exact text with Imran before sending.", inputSchema: { type: 'object', properties: { contact: { type: 'string', description: 'Name, or phone number (any format) for someone new' }, name: { type: 'string', description: 'Their name, for a new number' }, text: { type: 'string', description: 'The message, exactly as it should go out' }, company_question: { type: 'boolean', description: 'True only when this replies to them asking which company Imran works for' } }, required: ['contact', 'text'] } },
   { name: 'mark_job_done', description: "Tick off one of Imran's open jobs for a person once it's handled (e.g. after sending the reply). Give the person and words from the job title.", inputSchema: { type: 'object', properties: { contact: { type: 'string' }, job: { type: 'string', description: 'Words from the job title' } }, required: ['contact', 'job'] } },
   { name: 'add_listings', description: "Add or update Imran's listings in Hermes: his LIVE listings on the portals (Bayut, Property Finder, Dubizzle, company CRM) and his POCKET listings (his, not advertised). Matched to what Hermes already has by building/tower + unit number (owner names are not needed and are never shared). Up to 100 at a time.", inputSchema: { type: 'object', properties: { listings: { type: 'array', items: { type: 'object', properties: {
     building: { type: 'string', description: 'Tower or building, e.g. Burj Crown, St. Regis Residences' },
@@ -158,7 +158,16 @@ export async function runTool(db: SupabaseClient, accountId: string, name: strin
         return { error: "White & Co is only named when someone asks which company Imran works for. Reword it, or if they asked, send again with company_question: true." };
       }
       const matches = await findContact(db, accountId, str(a, 'contact'));
-      if (!matches.length) return { error: 'No one found by that name or number' };
+      if (!matches.length) {
+        // A new number (outreach): first contact, spaced and capped to protect his number.
+        if (str(a, 'contact').replace(/\D/g, '').length < 9) return { error: 'No one found by that name. For someone new, give their phone number.' };
+        try {
+          const sent = await agentSend(db, accountId, { to: str(a, 'contact'), name: typeof a.name === 'string' ? a.name : null, text }, now);
+          return { queued: true, to: str(a, 'contact'), first_contact: true, goes_out_at: sent.sendAfter, note: 'First message to a new number: it goes out from his phone 2–5 minutes after the previous one.', message_id: sent.messageId };
+        } catch (e) {
+          return { error: e instanceof ManualSendError ? e.message : `Could not send: ${(e as Error).message}` };
+        }
+      }
       const exact = matches.filter((c) => (c.name ?? '').toLowerCase() === str(a, 'contact').toLowerCase());
       const sameName = new Set(matches.map((c) => (c.name ?? c.phone).toLowerCase())).size === 1; // duplicates of one person
       if (matches.length > 1 && exact.length !== 1 && !sameName && str(a, 'contact').replace(/\D/g, '').length < 6) {
@@ -167,7 +176,7 @@ export async function runTool(db: SupabaseClient, accountId: string, name: strin
       const c = exact.length === 1 ? exact[0] : matches[0];
       try {
         const sent = await agentSend(db, accountId, { contactId: c.id, text }, now);
-        return { queued: true, to: label(c), note: 'It goes out from his phone within a few minutes, at a human pace.', message_id: sent.messageId };
+        return { queued: true, to: label(c), first_contact: sent.firstContact || undefined, goes_out_at: sent.sendAfter, note: sent.firstContact ? 'First message to someone who has never replied: it goes out 2–5 minutes after the previous one.' : 'It goes out from his phone within a few minutes, at a human pace.', message_id: sent.messageId };
       } catch (e) {
         const why = e instanceof ManualSendError ? e.message : `Could not send: ${(e as Error).message}`;
         return { error: why, to: label(c), phone: c.phone };
