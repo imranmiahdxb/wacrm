@@ -33,9 +33,8 @@ describe('first contact', () => {
     expect(toIntl('+44 7700 900123')).toBe('447700900123');
     expect(toIntl('123')).toBeNull();
   });
-  it('10 an hour, 30 a day', () => {
-    expect(firstContactCapReason(9, 29)).toBeNull();
-    expect(firstContactCapReason(10, 10)).toMatch(/this hour/);
-    expect(firstContactCapReason(0, 30)).toMatch(/today/);
+  it('30 a day, no hourly cap', () => {
+    expect(firstContactCapReason(29)).toBeNull();
+    expect(firstContactCapReason(30)).toMatch(/today/);
   });
 });

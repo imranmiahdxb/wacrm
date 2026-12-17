@@ -4,7 +4,7 @@ Also served at GET /api/v1/changelog.
 
 ## 2.4.0 — 2026-12-17
 
-- Hermes can now send the first message to a new number (outreach) through send_message (Grok) and POST /api/v1/messages: max 10 an hour and 30 a day, 2–5 minutes apart. New numbers are saved as contacts automatically.
+- Hermes can now send the first message to a new number (outreach) through send_message (Grok) and POST /api/v1/messages: max 30 a day, 2–5 minutes apart (the 10-an-hour cap was removed the same day). New numbers are saved as contacts automatically.
 - Responses say first_contact, contact_created and when it goes out (send_after / goes_out_at).
 
 ## 2.3.0 — 2026-12-15
