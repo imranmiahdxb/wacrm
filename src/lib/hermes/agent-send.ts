@@ -3,7 +3,7 @@
 //
 // Rules it cannot switch off:
 //   • never anyone marked do-not-contact,
-//   • text only, max 20 an hour and 60 a day from the agent,
+//   • text only, max 40 an hour from the agent (no daily cap: Imran manages Grok's outreach himself, 18 Dec),
 //   • FIRST CONTACT (a number that has never messaged him: outreach) is
 //     allowed since 17 Dec, spaced 2–5 minutes apart like a person working
 //     down a list (the hourly and daily caps were removed 17–18 Dec at Imran's request),
@@ -17,8 +17,7 @@ import { nextSendAt } from '@/lib/hermes/outreach';
 import { ownerOf } from '@/lib/hermes/deal-desk';
 import { logActivity } from '@/lib/hermes/tasks';
 
-export const AGENT_PER_HOUR = 20;
-export const AGENT_PER_DAY = 60;
+export const AGENT_PER_HOUR = 40;
 const FIRST_ACTION = 'agent.first_contact';
 
 export interface AgentSendResult {
@@ -31,9 +30,8 @@ export interface AgentSendResult {
 }
 
 /** Pure: may the agent send right now, given what it has sent recently? */
-export function agentCapReason(lastHour: number, lastDay: number): string | null {
+export function agentCapReason(lastHour: number): string | null {
   if (lastHour >= AGENT_PER_HOUR) return `Hermes has sent ${AGENT_PER_HOUR} messages this hour. Wait, or send the rest from your phone.`;
-  if (lastDay >= AGENT_PER_DAY) return `Hermes has sent ${AGENT_PER_DAY} messages today. Send the rest from your phone.`;
   return null;
 }
 
@@ -93,15 +91,11 @@ export async function agentSend(
   }
 
   const hourAgo = new Date(now.getTime() - 3600_000).toISOString();
-  const dayAgo = new Date(now.getTime() - 86400_000).toISOString();
   const agentRows = () =>
     db.from('reply_outbox').select('id', { count: 'exact', head: true })
       .eq('account_id', accountId).eq('kind', 'manual').is('sent_by', null);
-  const [{ count: lastHour }, { count: lastDay }] = await Promise.all([
-    agentRows().gte('created_at', hourAgo),
-    agentRows().gte('created_at', dayAgo),
-  ]);
-  const cap = agentCapReason(lastHour ?? 0, lastDay ?? 0);
+  const { count: lastHour } = await agentRows().gte('created_at', hourAgo);
+  const cap = agentCapReason(lastHour ?? 0);
   if (cap) throw new ManualSendError(cap, 429);
 
   let sendAfter = now;

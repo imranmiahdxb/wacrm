@@ -7,6 +7,7 @@ export const CHANGELOG: ChangeEntry[] = [
     version: '2.4.0',
     changes: [
       'Hermes can now send the first message to a new number (outreach) through send_message (Grok) and POST /api/v1/messages, spaced 2–5 minutes apart (the hourly and daily caps on first messages were removed 17–18 Dec). New numbers are saved as contacts automatically.',
+      'No daily cap on Grok/API sends any more; the hourly cap is 40 (was 20 an hour and 60 a day).',
       'Responses say first_contact, contact_created and when it goes out (send_after / goes_out_at).',
     ],
   },

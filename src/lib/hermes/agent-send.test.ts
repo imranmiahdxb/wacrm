@@ -1,17 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { agentCapReason, AGENT_PER_DAY, AGENT_PER_HOUR, toIntl } from './agent-send';
+import { agentCapReason, AGENT_PER_HOUR, toIntl } from './agent-send';
 import { endOfReplyDay } from './cover-state';
 
 describe('agentCapReason', () => {
-  it('allows sends under both caps', () => {
-    expect(agentCapReason(0, 0)).toBeNull();
-    expect(agentCapReason(AGENT_PER_HOUR - 1, AGENT_PER_DAY - 1)).toBeNull();
+  it('allows sends under the hourly cap (40), no daily cap', () => {
+    expect(AGENT_PER_HOUR).toBe(40);
+    expect(agentCapReason(0)).toBeNull();
+    expect(agentCapReason(AGENT_PER_HOUR - 1)).toBeNull();
   });
   it('stops at the hourly cap', () => {
-    expect(agentCapReason(AGENT_PER_HOUR, 0)).toMatch(/this hour/);
-  });
-  it('stops at the daily cap', () => {
-    expect(agentCapReason(0, AGENT_PER_DAY)).toMatch(/today/);
+    expect(agentCapReason(AGENT_PER_HOUR)).toMatch(/this hour/);
   });
 });
 
