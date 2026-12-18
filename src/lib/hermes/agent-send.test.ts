@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { agentCapReason, AGENT_PER_DAY, AGENT_PER_HOUR, firstContactCapReason, toIntl } from './agent-send';
+import { agentCapReason, AGENT_PER_DAY, AGENT_PER_HOUR, toIntl } from './agent-send';
 import { endOfReplyDay } from './cover-state';
 
 describe('agentCapReason', () => {
@@ -32,9 +32,5 @@ describe('first contact', () => {
     for (const p of ['+971 50 123 4567', '00971501234567', '0501234567', '501234567']) expect(toIntl(p)).toBe('971501234567');
     expect(toIntl('+44 7700 900123')).toBe('447700900123');
     expect(toIntl('123')).toBeNull();
-  });
-  it('30 a day, no hourly cap', () => {
-    expect(firstContactCapReason(29)).toBeNull();
-    expect(firstContactCapReason(30)).toMatch(/today/);
   });
 });

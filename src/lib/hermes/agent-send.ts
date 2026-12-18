@@ -5,8 +5,8 @@
 //   • never anyone marked do-not-contact,
 //   • text only, max 20 an hour and 60 a day from the agent,
 //   • FIRST CONTACT (a number that has never messaged him: outreach) is
-//     allowed since 17 Dec, at most 30 a day, spaced 2–5 minutes apart like a
-//     person working down a list (the 10-an-hour cap was removed 17 Dec at Imran's request),
+//     allowed since 17 Dec, spaced 2–5 minutes apart like a person working
+//     down a list (the hourly and daily caps were removed 17–18 Dec at Imran's request),
 //   • the reader's own brake and human typing pace still apply.
 // ============================================================
 
@@ -19,7 +19,6 @@ import { logActivity } from '@/lib/hermes/tasks';
 
 export const AGENT_PER_HOUR = 20;
 export const AGENT_PER_DAY = 60;
-export const FIRST_PER_DAY = 30;
 const FIRST_ACTION = 'agent.first_contact';
 
 export interface AgentSendResult {
@@ -35,12 +34,6 @@ export interface AgentSendResult {
 export function agentCapReason(lastHour: number, lastDay: number): string | null {
   if (lastHour >= AGENT_PER_HOUR) return `Hermes has sent ${AGENT_PER_HOUR} messages this hour. Wait, or send the rest from your phone.`;
   if (lastDay >= AGENT_PER_DAY) return `Hermes has sent ${AGENT_PER_DAY} messages today. Send the rest from your phone.`;
-  return null;
-}
-
-/** Pure: may another first message to a new number go out? */
-export function firstContactCapReason(lastDay: number): string | null {
-  if (lastDay >= FIRST_PER_DAY) return `${FIRST_PER_DAY} first messages to new numbers today already. To protect your number, the rest go tomorrow.`;
   return null;
 }
 
@@ -113,14 +106,10 @@ export async function agentSend(
 
   let sendAfter = now;
   if (firstContact) {
-    const firstRows = () => db.from('activity_log').select('id', { count: 'exact', head: true }).eq('account_id', accountId).eq('action', FIRST_ACTION);
-    const [{ count: fd }, { data: last }] = await Promise.all([
-      firstRows().gte('created_at', dayAgo),
+    const [{ data: last }] = await Promise.all([
       db.from('reply_outbox').select('send_after').eq('account_id', accountId).eq('kind', 'manual')
         .in('status', ['scheduled', 'sending']).order('send_after', { ascending: false }).limit(1).maybeSingle(),
     ]);
-    const firstCap = firstContactCapReason(fd ?? 0);
-    if (firstCap) throw new ManualSendError(firstCap, 429);
     sendAfter = new Date(nextSendAt(last ? Date.parse(last.send_after as string) : null, now.getTime()));
   }
 
