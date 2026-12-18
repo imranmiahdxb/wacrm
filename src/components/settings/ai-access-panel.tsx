@@ -54,7 +54,7 @@ export function AiAccessPanel() {
         <h3 className="font-semibold">Connect an AI (Grok, Claude…)</h3>
       </div>
       <p className="text-sm text-muted-foreground">
-        The AI can look up your jobs, promises, chats, deals and listings, send WhatsApp messages as you to people who have messaged you (through your phone, at a human pace, max 20 an hour and 60 a day, never naming White &amp; Co), and tick off jobs.
+        The AI can look up your jobs, promises, chats, deals and listings, send WhatsApp messages as you, including first messages to new numbers (through your phone, at a human pace, up to 40 an hour, new numbers spaced 2–5 minutes apart, never naming White &amp; Co), and tick off jobs.
         In the AI&apos;s connector or MCP settings, add a remote MCP server with the address below and the key as a Bearer token.
       </p>
       <div className="flex items-center gap-2 text-sm">
